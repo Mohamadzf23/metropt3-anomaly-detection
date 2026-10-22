@@ -1,75 +1,110 @@
 # Phase 1 Delivery Report
-## MetroPT-3 Unsupervised Anomaly Detection
+## MetroPT-3 State-Conditional Unsupervised Anomaly Detection
 
-### 1. Project Overview
+## 1. Project Overview
 
-The objective of this project is to investigate and compare unsupervised anomaly detection methods using the MetroPT-3 air compressor dataset. The study aims to establish a reproducible experimental framework for identifying unusual operating patterns while accounting for temporal structure, sensor relationships, and data limitations.
+The project investigates unsupervised anomaly detection on the MetroPT-3 air-compressor dataset.
 
-### 2. Work Completed
+The initial phase focused on understanding the dataset, examining temporal behaviour and sensor relationships, investigating documented Air Leak periods, and preparing the research design.
 
-The initial research and data-understanding phase included:
+Following the client's latest decision, the planned implementation will focus on comparing global anomaly detection with detection conditioned on known and discovered operating states. The client has chosen this direction while awaiting possible feedback from the academic supervisor.
 
-- Inspection of the dataset structure, data types, and basic data quality.
+## 2. Work Completed
+
+The initial investigation and documentation covered:
+
+- Inspection of dataset structure, data types, and basic data quality.
 - Examination of timestamps, sampling intervals, and long temporal gaps.
 - Identification of continuous sensor measurements and binary operational indicators.
-- Investigation of sensor distributions and relationships, including strong correlations between selected variables.
-- Preliminary investigation of documented air-leak periods and operating-state transitions.
-- Documentation of initial findings and methodological considerations in the analysis notebook.
+- Investigation of sensor distributions and relationships, including the near-duplicate relationship between `TP3` and `Reservoirs`.
+- Preliminary investigation of documented Air Leak periods and operating-state transitions.
+- Documentation of initial findings, research questions, limitations, and experimental considerations in the analysis notebook and project documents.
 
-### 3. Preliminary Findings
+This report describes the initial investigation. It does not claim that the state-conditional models or final evaluation experiments have already been implemented.
 
-The initial investigation identified several factors that should influence the design of the subsequent experiments:
+## 3. Preliminary Findings
 
-- The dataset contains approximately 1.52 million records and 17 columns.
-- No missing values or exact duplicate rows were identified in the inspected data.
-- The median sampling interval is approximately 10 seconds, although substantial temporal gaps occur.
-- TP3 and Reservoirs exhibit an extremely strong correlation, making potential feature redundancy worth investigating.
-- A single threshold on DV_pressure does not adequately characterize all documented air-leak periods.
-- Operating-state transitions and unusual sensor readings must be distinguished carefully from confirmed faults.
+The inspected dataset contains approximately 1.52 million records and 17 columns.
 
-These findings are preliminary observations, not final anomaly detection results.
+Initial analysis identified the following considerations:
 
-### 4. Research Design
+- The median sampling interval is approximately 10 seconds, but substantial temporal gaps occur.
+- `TP3` and `Reservoirs` have an extremely strong correlation, making feature redundancy an important consideration.
+- Relationships between sensors may differ across operating conditions.
+- A single global threshold on `DV_pressure` does not adequately characterize all four documented Air Leak periods.
+- Legitimate operating-state transitions and unusual sensor values must be distinguished from confirmed equipment faults.
 
-The research proposal defines the following candidate methods for subsequent evaluation:
+These are preliminary observations. They do not establish that any particular detector will perform better than another.
 
+## 4. Updated Research Direction
+
+The current planned direction is to compare three detection configurations:
+
+1. **Global detection:** anomaly detection without operating-state partitioning.
+2. **Known-state conditional detection:** operating states defined using documented rules based on `COMP` and `Motor_current`.
+3. **Discovered-state conditional detection:** operating states learned through K-Means or GMM using training data only.
+
+The primary anomaly detection methods are:
+
+- Robust Z-Score based on MAD
+- Robust Mahalanobis distance using MCD
 - Isolation Forest
-- Local Outlier Factor (LOF)
-- One-Class SVM
 
-The proposed evaluation considers detection agreement, stability, runtime, computational feasibility, qualitative interpretability, and overlap with documented air-leak periods.
+Each method is planned for all three configurations. LOF may be considered as an optional extension if time and computational resources permit.
 
-Because comprehensive ground-truth anomaly labels are unavailable, event-window overlap and agreement between models will not be treated as definitive proof of detection accuracy.
+The planned state comparison includes an agreement measure such as ARI. The main evaluation will consider false-alarm behaviour, the four documented Air Leak events, synthetic anomalies, a single-state control experiment, threshold sensitivity, method agreement, stability, and runtime.
 
-### 5. Deliverables
+## 5. Planned Preprocessing and Evaluation
 
-The Phase 1 materials are organized as follows:
+The implementation phase is planned to include:
 
-- `README.md` — project overview and repository documentation.
-- `docs/research-proposal.md` — research objectives, questions, candidate methods, evaluation criteria, and limitations.
-- `notebooks/metropt3_anomaly_detection.ipynb` — initial dataset investigation and documented exploratory findings.
-- `docs/phase-1-delivery-report.md` — summary of completed work and proposed next steps.
+- Splitting the time series at sufficiently long temporal gaps.
+- Creating fixed-duration windows, initially considering five-minute windows.
+- Extracting mean, standard deviation, minimum, and maximum features for continuous sensors.
+- Excluding `Reservoirs` from the primary feature set because of its near-duplicate relationship with `TP3`.
+- Training on February 1, 2020, up to but excluding April 18, 2020, and testing from April 18 onward.
+- Fitting data-dependent transformations, clustering, and thresholds using training data only.
+- Applying a common event-level alarm construction rule across the detection methods.
+- Evaluating each documented Air Leak event separately and defining the early-warning horizon before final result inspection.
+- Injecting synthetic leak-like and sensor-drift anomalies with multiple strengths, repeated trials, and fixed random seeds.
 
-### 6. Work Not Yet Completed
+Real Air Leak results and synthetic-anomaly metrics will be reported separately. Synthetic Precision, Recall, and F1 will use the known injected intervals as their evaluation reference; they will not be presented as ground-truth accuracy for real equipment faults.
 
-The following activities belong to the subsequent implementation phase:
+## 6. Planned Deliverables
 
-- Finalization of preprocessing and feature-engineering decisions.
-- Implementation and execution of the selected anomaly detection methods.
-- Parameter selection and controlled model comparisons.
-- Analysis of detection agreement, stability, and computational runtime.
-- Preparation of final comparative tables, visualizations, and result interpretations.
+The expected outputs of the subsequent implementation and evaluation phases are:
 
-No model superiority or final detection accuracy is claimed at this stage.
+- Documented preprocessing and window-level feature engineering.
+- Rule-defined and clustering-discovered operating-state assignments.
+- A reproducible comparison of global, known-state conditional, and discovered-state conditional detection.
+- Threshold calibration and common event-level alarm construction.
+- Evaluation of the four documented Air Leak events and controlled synthetic anomalies.
+- A single-state control experiment.
+- Comparative tables, plots, sensitivity analyses, and runtime measurements.
+- Reproducible code and a technical report describing results, assumptions, and limitations.
 
-### 7. Proposed Next Phase
+## 7. Work Not Yet Completed
 
-Subject to client review and agreement on scope, the next phase will focus on implementing the selected methods, conducting reproducible experiments, comparing their outputs, and preparing a results report.
+The following activities remain planned and should not be interpreted as completed results:
 
-Any additional work beyond the agreed scope should be discussed and approved before implementation.
+- Final implementation and validation of the new preprocessing workflow.
+- Construction and comparison of known and discovered operating states.
+- Implementation and execution of the three primary methods in all configurations.
+- Threshold calibration and event-level alarm evaluation.
+- Real-event and synthetic-anomaly experiments.
+- Single-state control experiment.
+- Comparative result analysis and final technical reporting.
 
-### 8. Status
+No detection superiority or final performance metric is claimed in this report.
 
-**Phase 1:** Initial research design and exploratory data investigation documented; pending client review and acceptance of the deliverables.
+## 8. Review Point and Current Status
 
-**Phase 2:** Proposed implementation and comparative evaluation; not yet completed.
+The next planned review point is after preprocessing and operating-state construction. At that point, the intermediate outputs can be inspected before proceeding with the complete set of detection and evaluation experiments.
+
+The current state-conditional research direction reflects the client's preferred approach while feedback from the academic supervisor remains pending. Any resulting scope changes will be documented before they are incorporated into the implementation.
+
+**Phase 1:** Initial dataset investigation and research documentation prepared.
+
+**Next phase:** Preprocessing, operating-state construction, and the planned comparative experiments.
+
+**Final evaluation:** Not yet completed.
