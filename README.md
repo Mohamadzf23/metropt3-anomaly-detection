@@ -1,236 +1,212 @@
-# MetroPT-3 Unsupervised Anomaly Detection
+# MetroPT-3: State-Conditional Unsupervised Anomaly Detection
 
-**A reproducible research project for exploratory analysis and comparative evaluation of unsupervised anomaly detection methods on industrial air-compressor sensor data.**
+**A reproducible research project comparing global and operating-state-conditional anomaly detection methods on industrial air-compressor sensor data.**
 
 <p align="center">
   <img src="https://img.shields.io/badge/Project-Research-blue?style=for-the-badge" alt="Research project" />
   <img src="https://img.shields.io/badge/Domain-Predictive%20Maintenance-0A7EA4?style=for-the-badge" alt="Predictive maintenance" />
   <img src="https://img.shields.io/badge/ML-Unsupervised%20Learning-6C5CE7?style=for-the-badge" alt="Unsupervised learning" />
-  <img src="https://img.shields.io/badge/Status-Phase%201%20Documented-orange?style=for-the-badge" alt="Phase 1 documented" />
+  <img src="https://img.shields.io/badge/Status-Implementation%20Planned-orange?style=for-the-badge" alt="Implementation planned" />
 </p>
 
 ## 1. Project Overview
 
-Industrial equipment continuously produces sensor measurements that can reveal changes in operating behaviour. Detecting unusual patterns in these measurements is an important component of predictive maintenance, condition monitoring, and fault investigation.
+Industrial equipment produces sensor measurements whose patterns depend on operating conditions. A change that is unusual during one operating state may be normal during another. Consequently, a global anomaly detector may flag legitimate operating-state changes instead of equipment-related abnormalities.
 
-This project investigates how unsupervised anomaly detection methods can be applied to the **MetroPT-3 air-compressor dataset**. The study focuses on identifying unusual multivariate sensor patterns and comparing candidate algorithms under a consistent experimental protocol.
+This project investigates whether conditioning unsupervised anomaly detection on operating states can provide a more informative analysis of the MetroPT-3 air-compressor dataset.
 
-The project is designed as a reproducible analytical workflow, progressing from dataset understanding and research design to preprocessing, model comparison, and interpretation.
+The study compares three detection strategies:
 
-**Current scope:** Initial data investigation and research planning have been documented. The comparative model implementation and final evaluation remain part of the subsequent phase.
+1. **Global detection:** one detector is fitted without dividing observations by operating state.
+2. **Known-state conditional detection:** observations are grouped using documented rules based on `COMP` and `Motor_current`.
+3. **Discovered-state conditional detection:** operating states are inferred using clustering fitted exclusively on training data.
 
-## 2. Research Problem
+Three primary methods are planned: Robust Z-Score based on the median absolute deviation (MAD), Robust Mahalanobis distance based on Minimum Covariance Determinant (MCD), and Isolation Forest.
 
-The central problem is to investigate whether unsupervised learning methods can identify unusual operating patterns in multivariate air-compressor sensor data when comprehensive ground-truth anomaly labels are unavailable.
+The work will follow a chronological experimental design, with preprocessing decisions, thresholds, event-level alarm rules, and evaluation criteria documented for reproducibility.
 
-Several factors make this problem challenging:
+**Current scope:** Initial dataset investigation and research documentation have been prepared. The state-conditional experimental design reflects the client's current preferred direction and remains subject to possible feedback from the academic supervisor. The planned experiments and comparative results are not yet claimed as completed.
 
-- Sensor measurements are temporally ordered and may be sampled irregularly.
-- Long gaps occur between some consecutive observations.
-- Multiple sensors can be strongly correlated.
-- Changes in operational state may appear unusual without representing equipment faults.
-- Documented air-leak periods provide useful context but do not constitute complete observation-level anomaly labels.
-- Large datasets can make some algorithms and parameter searches computationally expensive.
+## 2. Research Problem and Main Contribution
 
-The study therefore considers not only the observations flagged by each method, but also result stability, agreement between methods, runtime, interpretability, and the limitations of the available evidence.
+The main research question is whether explicitly accounting for operating states changes the behaviour and practical usefulness of unsupervised anomaly detection on industrial sensor data.
 
-## 3. Research Objectives
+The methodological focus is the comparison of global detection with two state-aware alternatives: rule-defined operating states and data-driven operating states.
 
-The project has the following objectives:
+The study will also investigate whether the discovered operating states agree with the rule-defined states. Adjusted Rand Index (ARI) is a candidate measure for this comparison, provided that the state definitions and clustering outputs are aligned appropriately.
 
-1. Understand the structure, quality, and temporal characteristics of the dataset.
-2. Investigate relationships among sensor measurements and operational-state indicators.
-3. Define a reproducible preprocessing and experimental workflow.
-4. Compare selected unsupervised anomaly detection methods.
-5. Evaluate agreement and stability across methods and reasonable experimental settings.
-6. Investigate the relationship between detected patterns and documented air-leak periods.
-7. Document computational constraints, methodological limitations, and recommendations for further work.
+The research does not assume that conditional detection will necessarily outperform global detection. Its value will be assessed through controlled experiments and clearly stated limitations.
 
-## 4. Research Questions
+## 3. Research Questions
 
-| ID | Research question |
-|---|---|
-| RQ1 | How do the selected unsupervised methods differ in the observations they identify as anomalous? |
-| RQ2 | How consistent are the detected observations across methods and reasonable changes in model settings? |
-| RQ3 | How do the methods compare in computational runtime and practical feasibility? |
-| RQ4 | To what extent do detected patterns overlap with documented air-leak periods? |
-| RQ5 | How might temporal gaps, correlated sensors, and operational-state transitions affect the results? |
+- **RQ1:** How do global, known-state conditional, and discovered-state conditional detection differ in the anomalies they identify?
+- **RQ2:** How closely do rule-defined and clustering-discovered operating states agree?
+- **RQ3:** How do the detection strategies compare in false-alarm behaviour, event detection, runtime, and stability?
+- **RQ4:** How do the methods respond to the four documented Air Leak events?
+- **RQ5:** How effectively do the methods identify controlled synthetic anomalies at different strengths?
+- **RQ6:** Does the difference between global and conditional detection diminish in a control experiment restricted to a single operating state?
+- **RQ7:** How sensitive are the results to detection thresholds and operating-state definitions?
 
-These questions will guide the implementation and comparative evaluation. They do not assume that any candidate method will outperform the others.
+## 4. Dataset
 
-## 5. Dataset Description
-
-The project uses the MetroPT-3 dataset published through the UCI Machine Learning Repository.
+The project uses the MetroPT-3 dataset from the UCI Machine Learning Repository.
 
 | Property | Description |
 |---|---|
-| Dataset | MetroPT-3 (Air Compressor) |
-| Application domain | Industrial condition monitoring and predictive maintenance |
-| Records | Approximately 1.52 million |
+| Dataset | MetroPT-3 |
+| Application | Industrial air-compressor monitoring |
+| Approximate size | 1.52 million records |
 | Columns | 17 |
 | Time coverage | February 1, 2020 – September 1, 2020 |
 | Timestamp field | `timestamp` |
-| Continuous sensor variables | 7 |
-| Binary operational indicators | 8 |
-| Additional index-like column | `Unnamed: 0` |
-| Ground-truth anomaly labels | Not comprehensively available for every observation |
+| Main data types | Continuous sensor measurements and binary indicators |
+| Comprehensive observation-level anomaly labels | Not available |
 
-The data includes measurements associated with air pressure, temperature, motor current, and equipment operating states.
+**Dataset source:** [MetroPT-3 — UCI Machine Learning Repository](https://archive.ics.uci.edu/dataset/791/metropt+3+dataset)
 
-**Primary source:** [MetroPT-3 — UCI Machine Learning Repository](https://archive.ics.uci.edu/dataset/791/metropt%2B3%2B)
+The four documented Air Leak periods will be used as contextual event references. They will not be treated as complete labels for every anomalous observation.
 
-## 6. Variables and Sensor Groups
+## 5. Initial Data Investigation
 
-### Continuous sensor measurements
+The preliminary investigation identified several considerations for the experimental design:
 
-| Variable | General interpretation |
-|---|---|
-| `TP2` | Pressure measurement associated with the compressor's discharge side |
-| `TP3` | Pressure measurement associated with the compressed-air reservoir |
-| `H1` | Pressure measurement associated with the air-drying system |
-| `DV_pressure` | Pressure measurement associated with the dryer valve |
-| `Reservoirs` | Reservoir pressure measurement |
-| `Oil_temperature` | Oil temperature |
-| `Motor_current` | Compressor motor current |
+- The median sampling interval is approximately 10 seconds, with substantial gaps between some consecutive observations.
+- `TP3` and `Reservoirs` have an extremely strong correlation, approximately 0.99999.
+- `TP2` and `H1` have a strong negative overall correlation, although relationships may vary across operating conditions.
+- A single global threshold on `DV_pressure` does not adequately characterize all documented Air Leak periods.
+- Operating-state transitions and long gaps must be distinguished from unusual sensor behaviour.
 
-### Binary operational indicators
+These findings motivate explicit temporal segmentation, window-based feature construction, and operating-state-aware comparisons.
 
-| Variable | General interpretation |
-|---|---|
-| `COMP` | Compressor operating-state indicator |
-| `DV_eletric` | Electrical state indicator for the dryer valve |
-| `Towers` | Dryer tower state indicator |
-| `MPG` | Pressure-gauge-related state indicator |
-| `LPS` | Low-pressure switch indicator |
-| `Pressure_switch` | Pressure switch state |
-| `Oil_level` | Oil level indicator |
-| `Caudal_impulses` | Flow-related impulse indicator |
+## 6. Preprocessing and Feature Engineering
 
-Variable interpretations should be understood in the context of the dataset documentation. Binary indicators are not automatically anomaly labels, and their meaning should not be inferred beyond the source documentation.
+The planned preprocessing workflow is:
 
-The `Unnamed: 0` column is treated as an index-like field during initial investigation. It should not be used as a predictive feature until its provenance and intended meaning are established.
+1. Validate timestamps and sort observations chronologically.
+2. Split the time series into continuous segments at sufficiently long temporal gaps. The gap criterion will be documented before evaluating the detection methods.
+3. Construct fixed-duration windows, initially considering five-minute windows.
+4. Calculate descriptive features for continuous sensors within each window: mean, standard deviation, minimum, and maximum.
+5. Exclude `Reservoirs` from the primary sensor feature set because of its near-duplicate relationship with `TP3`; document this decision and its rationale.
+6. Keep timestamps and binary operational indicators separate from the continuous sensor feature matrix.
+7. Fit data-dependent preprocessing steps using training data only and apply the fitted transformations to the test period.
 
-## 7. Initial Data Investigation
+The precise handling of incomplete windows, short segments, and windows spanning insufficient observations will be documented during implementation.
 
-The first phase examined the dataset's structure, data quality, temporal behaviour, sensor relationships, and selected operational periods.
+## 7. Chronological Train/Test Design
 
-### 7.1 Data quality
+The planned split is chronological:
 
-| Check | Initial observation |
-|---|---|
-| Number of records | Approximately 1.52 million |
-| Number of columns | 17 |
-| Missing values | None identified in the inspected dataset |
-| Exact duplicate rows | None identified |
-| Duplicate timestamps | None identified |
-| Infinite numeric values | None identified |
-| Constant columns | None identified |
-| Data representation | Timestamp, continuous measurements, binary indicators, and index-like field |
+- **Training:** February 1, 2020, up to but excluding April 18, 2020.
+- **Testing:** April 18, 2020, onward.
 
-These findings describe the inspected source file and do not guarantee that all subsequent transformations will remain free of data-quality issues.
+Model fitting, scaling, clustering selection, and detection-threshold estimation must use training data only. Test observations must not influence model selection or threshold calibration.
 
-### 7.2 Temporal characteristics
+The first documented Air Leak begins on April 18, 2020, so it falls in the test period under this design. The remaining documented Air Leak periods also fall within the test period.
 
-| Metric | Initial observation |
-|---|---:|
-| Median sampling interval | 10 seconds |
-| Mean sampling interval | Approximately 12.14 seconds |
-| Maximum observed interval | Approximately 48 hours |
-| Intervals greater than 60 seconds | 331 |
+## 8. Operating-State Definitions
 
-The sampling interval is not uniform throughout the dataset. Long gaps must be considered during preprocessing and interpretation. A long gap is not, by itself, proof of an equipment anomaly.
+### 8.1 Known operating states
 
-### 7.3 Sensor relationships
+Rule-defined states will use `COMP` and `Motor_current` to distinguish operating conditions such as:
 
-The initial correlation analysis identified several relationships worth investigating during modelling.
+- Under-load operation
+- Unloaded or idle operation
+- Transition periods
 
-| Relationship | Initial observation | Research implication |
+The rules, current thresholds, transition criteria, and treatment of ambiguous windows will be documented before model evaluation. Thresholds derived from data, if required, will be determined using training data only.
+
+### 8.2 Discovered operating states
+
+Data-driven states will be inferred using K-Means or Gaussian Mixture Models (GMM) fitted on the training data's continuous sensor features.
+
+The number of clusters will be selected using an appropriate criterion, such as Silhouette score for K-Means or Bayesian Information Criterion (BIC) for GMM, subject to computational feasibility.
+
+The selected clustering model will then be applied to test data without refitting on the test period.
+
+### 8.3 Comparing known and discovered states
+
+Agreement between the rule-defined and discovered state assignments will be assessed using ARI or another justified measure where appropriate. The analysis will document the feature representation and any handling required to make the state assignments comparable.
+
+## 9. Primary Anomaly Detection Methods
+
+| Method | Role | Main considerations |
 |---|---|---|
-| `TP3` and `Reservoirs` | Extremely strong positive correlation, approximately 0.99999 | Investigate potential redundancy and the effect of retaining both variables |
-| `TP2` and `H1` | Strong negative overall correlation, approximately -0.961 | Examine how operating conditions influence multivariate relationships |
-| `TP2` and `Motor_current` | Positive correlation, approximately 0.697 | Consider joint behaviour when interpreting detected observations |
-| `H1` and `Motor_current` | Negative correlation, approximately -0.600 | Investigate the influence of operating states and changing sensor distributions |
+| Robust Z-Score (MAD) | Robust univariate sensor-level deviation scores, combined into a documented window-level score | Robust location and scale estimation; handling zero or near-zero MAD |
+| Robust Mahalanobis (MCD) | Multivariate deviation scoring using robust location and covariance estimates | Feature scaling, covariance stability, and computational feasibility |
+| Isolation Forest | Multivariate anomaly scoring using randomized isolation trees | Training configuration, random seed, and computational cost |
 
-Correlation does not establish causality. Relationships calculated over the full dataset may also differ within particular operating periods.
+Each method will be evaluated in three configurations:
 
-### 7.4 Preliminary investigation of documented air-leak periods
-
-Four documented air-leak periods were examined as contextual information:
-
-| Event | Start | End |
-|---|---|---|
-| Air Leak 1 | 2020-04-18 00:00 | 2020-04-18 23:59 |
-| Air Leak 2 | 2020-05-29 23:30 | 2020-05-30 06:00 |
-| Air Leak 3 | 2020-06-05 10:00 | 2020-06-07 14:30 |
-| Air Leak 4 | 2020-07-15 14:30 | 2020-07-15 19:00 |
-
-Initial investigation found that a simple high-value threshold on `DV_pressure` did not identify observations with values greater than or equal to 5 within these four periods. However, the distribution of `DV_pressure` differed across the periods, demonstrating that a single global threshold is insufficient to characterize all documented events.
-
-The third period also contained a substantial gap in the recorded observations. This illustrates why event-window analysis must account for temporal coverage and missing intervals.
-
-**Interpretation caution:** Documented air-leak periods are contextual references, not exhaustive labels for every anomalous observation. Event-window overlap will be used descriptively rather than treated as definitive proof of detection accuracy.
-
-## 8. Candidate Anomaly Detection Methods
-
-The following methods are proposed for comparative evaluation.
-
-| Method | Principle | Considerations |
-|---|---|---|
-| Isolation Forest | Isolates observations using randomized feature partitions | Candidate for multivariate anomaly detection; contamination settings and runtime require evaluation |
-| Local Outlier Factor (LOF) | Compares local observation density with that of neighbouring observations | Sensitive to neighbourhood parameters, scaling, and the chosen novelty-detection workflow |
-| One-Class SVM | Learns a boundary around observations considered representative of normal behaviour | Requires appropriate scaling and may be computationally expensive on a dataset of this size |
-
-These methods are candidates, not confirmed final selections. Feasibility testing may be required before running them on the full dataset. Any sampling strategy, parameter selection, and feature representation will be documented to preserve comparability.
-
-## 9. Proposed Experimental Workflow
-
-The subsequent implementation phase is planned to follow this workflow:
-
-1. **Data validation:** Validate timestamps, data types, ordering, and temporal gaps.
-2. **Feature definition:** Separate continuous measurements, binary indicators, timestamps, and index-like fields.
-3. **Preprocessing:** Apply method-appropriate transformations and scaling.
-4. **Temporal handling:** Define how long gaps and irregular intervals affect analysis and any derived temporal features.
-5. **Baseline experiments:** Execute feasible candidate methods using documented settings.
-6. **Controlled comparisons:** Investigate the effects of selected parameters and potentially redundant features.
-7. **Result analysis:** Compare flagged observations, agreement, stability, runtime, and contextual event overlap.
-8. **Documentation:** Prepare tables, plots, reproducible results, and a limitations-focused interpretation.
-
-The final workflow will be adjusted where required by computational feasibility and the agreed project scope.
-
-## 10. Evaluation Strategy
-
-Since comprehensive ground-truth anomaly labels are not available, evaluation will use complementary criteria.
-
-| Criterion | Purpose |
+| Configuration | Description |
 |---|---|
-| Detection agreement | Quantify the overlap or disagreement between methods' flagged observations |
-| Stability | Investigate sensitivity to reasonable changes in model settings or data subsets |
-| Runtime | Compare computational cost under documented experimental conditions |
-| Event-window overlap | Describe the relationship between flagged observations and documented air-leak periods |
-| Qualitative interpretability | Inspect sensor values and operational conditions associated with detected observations |
-| Feature sensitivity | Investigate whether selected correlated or redundant features affect the results |
+| Global | Fit and score without partitioning by operating state |
+| Known-state conditional | Fit and score separately within rule-defined operating states |
+| Discovered-state conditional | Fit and score separately within clustering-discovered states |
 
-Agreement between algorithms does not establish correctness: multiple methods can share the same limitations. Likewise, an observation flagged outside a documented event window is not necessarily a false positive.
+This creates nine primary method/configuration combinations.
 
-Conventional supervised metrics such as precision and recall require sufficiently reliable labels. They will not be reported as ground-truth accuracy measures without appropriate validated labels.
+LOF may be considered as an additional method if time and computational resources permit. It is not part of the required primary comparison.
 
-## 11. Limitations and Research Risks
+## 10. Thresholds and Event-Level Alarms
 
-The following limitations have been identified for the study:
+Detection thresholds will be estimated exclusively from training scores. A percentile such as the 99th percentile is a candidate starting point, not a result or a final fixed decision.
+
+For conditional models, thresholds will be estimated separately for each operating state when sufficient training observations are available. A documented fallback strategy will be required for states with insufficient data.
+
+A single predefined rule will convert anomalous windows into event-level alarms across all methods. The rule will specify how consecutive flagged windows are merged, how gaps between alerts are handled, and how event boundaries are defined.
+
+Threshold sensitivity will be investigated using multiple predeclared threshold settings. The same event-merging and evaluation rules will be applied consistently across methods.
+
+## 11. Evaluation Protocol
+
+### 11.1 False-alarm behaviour
+
+Evaluate alarm rates during test periods treated as normal according to a documented protocol. Because comprehensive ground-truth labels are unavailable, such periods must not automatically be assumed to be entirely fault-free.
+
+### 11.2 Four documented Air Leak events
+
+Report the detection outcome for each of the four documented events separately.
+
+For each event, record whether it was detected and calculate lead time only where a valid early detection occurs. The permitted early-warning horizon and event-detection criteria will be specified before examining final model results.
+
+Documented event periods are contextual references rather than complete observation-level ground truth.
+
+### 11.3 Synthetic anomalies
+
+Create controlled synthetic anomalies of at least two types:
+
+- **Leak-like anomaly:** an accelerated pressure drop during an unloaded operating condition.
+- **Sensor drift:** a gradual artificial change in a sensor signal.
+
+Evaluate multiple anomaly strengths and repeated trials using fixed random seeds. Report event-level Precision, Recall, and F1 for synthetic events, using the known injected anomaly intervals as the evaluation reference.
+
+Synthetic-anomaly results and real Air Leak results will be reported separately. Performance on artificial data will not be presented as proof of real-world fault-detection accuracy.
+
+### 11.4 Single-state control experiment
+
+Repeat the global-versus-conditional comparison using windows belonging to one operating state only. This control experiment will investigate whether differences between the approaches are reduced when operating-state heterogeneity is removed.
+
+### 11.5 Additional analyses
+
+- Runtime and computational feasibility
+- Agreement between methods
+- Stability across repeated runs and reasonable parameter settings
+- Threshold sensitivity
+- Effects of operating-state assignment and preprocessing choices
+
+## 12. Limitations
 
 - Comprehensive observation-level anomaly labels are unavailable.
-- Documented event periods may not specify every anomalous observation or exact fault boundaries.
-- Long temporal gaps may affect temporal feature construction and interpretation.
-- Strong sensor correlations may introduce redundancy into the feature representation.
-- Normal operating-state transitions may be flagged as unusual.
-- Some algorithms and parameter searches may be expensive on the full dataset.
-- Model outputs may be sensitive to scaling, feature selection, hyperparameters, and the assumed anomaly proportion.
+- The four documented Air Leak periods do not necessarily specify exact fault boundaries or every anomalous observation.
+- Long gaps and incomplete windows may affect temporal feature construction.
+- Operating-state definitions and clustering results may influence conditional detector behaviour.
+- Some methods may be computationally expensive for the full dataset.
+- Conditional models may be unstable when an operating state contains too few training windows.
+- Synthetic anomalies represent controlled scenarios and may not capture every real equipment fault.
 
-These limitations will be explicitly reported in the final analysis. Model predictions will be interpreted as candidate anomalies requiring contextual investigation, not as confirmed equipment failures.
+The study will distinguish empirical findings from assumptions and methodological choices. No algorithm is presumed superior before evaluation.
 
-## 12. Repository Structure
-
-The repository is organized as follows:
+## 13. Repository Structure
 
 ```text
 metropt3-anomaly-detection/
@@ -249,63 +225,63 @@ metropt3-anomaly-detection/
 
 | Path | Purpose |
 |---|---|
-| `README.md` | Project overview, dataset description, initial findings, and research workflow |
-| `requirements.txt` | Python dependency list |
-| `.gitignore` | Excludes files that should not be tracked by Git |
-| `docs/research-proposal.md` | Research objectives, questions, proposed methods, evaluation strategy, and limitations |
-| `docs/phase-1-delivery-report.md` | Summary of the initial phase and proposed next steps |
-| `data/raw/` | Location for the original dataset; raw data should not be committed without authorization |
-| `data/processed/` | Location for derived datasets, if generated |
-| `notebooks/metropt3_anomaly_detection.ipynb` | Notebook containing the documented initial data investigation |
+| `README.md` | Project overview and research workflow |
+| `requirements.txt` | Python dependencies |
+| `docs/research-proposal.md` | Research design, methods, evaluation, and limitations |
+| `docs/phase-1-delivery-report.md` | Initial investigation and current project status |
+| `data/raw/` | Location for the original dataset; do not commit raw data without authorization |
+| `data/processed/` | Location for derived data, if generated |
+| `notebooks/metropt3_anomaly_detection.ipynb` | Documented dataset investigation and analysis notebook |
 
-The directory tree describes the intended project organization. Empty directories may not appear in Git unless they contain tracked files.
+Empty directories may not appear in Git unless they contain tracked files.
 
-## 13. Technology Stack
+## 14. Technology Stack
 
-| Technology | Role |
+- Python
+- Pandas and NumPy
+- Matplotlib and Seaborn
+- Scikit-learn
+- Jupyter Notebook
+- Git and GitHub
+
+Actual dependency versions will be taken from `requirements.txt` and recorded for reproducibility.
+
+## 15. Project Status
+
+| Activity | Status |
 |---|---|
-| Python | Main analysis language |
-| Pandas | Data loading, manipulation, and temporal analysis |
-| NumPy | Numerical operations |
-| Matplotlib | Data visualization |
-| Seaborn | Statistical visualization |
-| Scikit-learn | Proposed preprocessing and anomaly detection methods |
-| Jupyter Notebook | Exploratory analysis and reproducible documentation |
-| Git and GitHub | Version control and project collaboration |
+| Initial dataset investigation | Documented |
+| Initial temporal and sensor analysis | Documented |
+| State-conditional research direction | Selected as the client's current preferred approach; subject to possible supervisor feedback |
+| Final preprocessing implementation | Planned |
+| Operating-state construction and comparison | Planned |
+| Primary anomaly detector implementation | Planned |
+| Threshold and event-level alarm experiments | Planned |
+| Real and synthetic anomaly evaluation | Planned |
+| Comparative results and technical report | Planned |
 
-The actual versions and dependencies should be taken from `requirements.txt`. Reproducibility requires recording relevant package versions and model settings when the experiments are implemented.
+The status table distinguishes initial exploratory work from experiments that have not yet been completed.
 
-## 14. Project Status and Milestones
+## 16. Expected Deliverables
 
-| Phase | Activities | Status |
-|---|---|---|
-| Phase 1 — Research and initial investigation | Dataset inspection, temporal analysis, sensor relationships, initial event-window investigation, and research documentation | Documented; pending client review and acceptance |
-| Phase 2 — Implementation | Finalize preprocessing, implement selected methods, and execute controlled experiments | Planned |
-| Phase 3 — Comparative evaluation | Analyse agreement, stability, runtime, and event-window overlap | Planned |
-| Phase 4 — Final reporting | Produce comparative tables, visualizations, interpretations, and limitations | Planned |
+- Documented and reproducible preprocessing and feature-engineering workflow
+- Rule-defined and clustering-discovered operating-state assignments
+- Comparison of global, known-state conditional, and discovered-state conditional detection
+- Threshold calibration and consistent event-level alarm logic
+- Evaluation of documented Air Leak events and synthetic anomalies
+- Comparative tables, visualizations, runtime measurements, and sensitivity analyses
+- Technical report describing results, assumptions, limitations, and recommendations
 
-The status refers to the documented project workflow. It does not imply that the candidate models have already been trained or evaluated.
+## 17. References
 
-## 15. Expected Deliverables
+1. MetroPT-3 Dataset. UCI Machine Learning Repository.  
+   https://archive.ics.uci.edu/dataset/791/metropt+3+dataset
 
-The expected outputs of the complete study are:
-
-- A documented and reproducible data preparation workflow.
-- Implementations and configurations of the selected anomaly detection methods.
-- Comparative tables and visualizations.
-- Analyses of detection agreement, stability, runtime, and contextual event overlap.
-- Interpretation of findings, methodological limitations, and recommendations for further investigation.
-
-The implementation and final comparative results are planned for the subsequent phase and should not be considered completed deliverables at the current stage.
-
-## 16. References
-
-1. **MetroPT-3 Dataset.** UCI Machine Learning Repository.  
-   https://archive.ics.uci.edu/dataset/791/metropt%2B3%2B
-
-2. **The MetroPT dataset for predictive maintenance.** *Scientific Data*.  
+2. The MetroPT dataset for predictive maintenance. *Scientific Data*.  
    https://doi.org/10.1038/s41597-022-01877-3
 
-## 17. Acknowledgement and Scope
+## 18. Research Scope and Interpretation
 
-This repository documents a research-oriented workflow for studying unsupervised anomaly detection on industrial sensor data. Conclusions will be based on reproducible experiments and the available evidence. No particular algorithm is assumed to be superior before evaluation, and no detected observation will automatically be interpreted as a confirmed fault.
+This repository documents a research study of state-conditional unsupervised anomaly detection in industrial sensor data. The central comparison is between global detection and detection conditioned on rule-defined or discovered operating states.
+
+All conclusions will be based on reproducible experiments and the available evidence. The current methodological direction reflects the client's decision to proceed while awaiting possible feedback from the academic supervisor. No particular algorithm is assumed to be superior, and model-generated alarms will not automatically be interpreted as confirmed equipment failures.
