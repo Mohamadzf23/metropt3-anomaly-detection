@@ -1,222 +1,189 @@
-# Phase 3 Delivery Report
-## MetroPT-3 State-Conditional Unsupervised Anomaly Detection
+# Phase 3 Delivery Report — Conditional Unsupervised Anomaly Detection
 
-## 1. Project Overview
+**Project:** MetroPT-3 Unsupervised Anomaly Detection  
+**Evidence basis:** saved source cells and outputs in `metropt3_anomaly_detection(20261028-231014).ipynb`  
+**Status:** detector and strategy comparisons are documented from the saved outputs. A clean-kernel end-to-end reproducibility audit remains pending; several earlier notebook cells contain stale or inconsistent outputs and should be reconciled before final thesis submission.
 
-Phase 3 investigates whether conditioning unsupervised anomaly detection on the compressor’s operating state changes false-alarm behaviour and event detection in the MetroPT-3 dataset.
+---
 
-The main comparison is between:
+## 1. Research question
 
-1. **Global detection:** one detector trained on the full normal training population.
-2. **Known-state conditional detection:** separate detectors or scoring procedures for rule-defined operating states.
-3. **Discovered-state conditional detection:** separate detectors or scoring procedures for states obtained through clustering.
+The phase evaluates whether conditioning unsupervised anomaly detection on compressor operating state reduces alert burden compared with a global detector, and how known-state rules compare with states discovered through clustering. It also evaluates whether combining conditional alerts with rolling operating-state-share monitoring changes recorded-event coverage and alert burden.
 
-A supplementary hybrid strategy combines conditional anomaly detection with monitoring of operating-state proportions.
+The tested algorithms are:
 
-The study does not assume that conditioning is superior. Its effectiveness will be assessed using a predefined evaluation protocol, including false alarms, event detection, detection delay, lead time, stability, and runtime.
+- Robust Z-score based on Median Absolute Deviation (MAD)
+- Robust Mahalanobis distance using Minimum Covariance Determinant (MCD)
+- Isolation Forest
 
-## 2. Work Completed
+LOF is mentioned in the planned framework but is not represented in the final strategy comparison outputs summarized here; it must not be claimed as an evaluated method unless a complete result table is produced.
 
-The Phase 3 work currently completed in the notebook includes:
+## 2. Evaluation design
 
-- Audit of the chronological training/test split.
-- Validation of the five-minute window intervals and boundary handling.
-- Finalization and validation of the six continuous input features.
-- Training-only fitting of the feature scaler.
-- Definition and measurement of rule-based operating states.
-- Evaluation of candidate K-Means and GMM state representations.
-- Documentation of clustering stability, component sizes, and agreement with rule-defined states.
-- Definition of window-level and event-level evaluation metrics.
-- Definition of alert-episode construction and event matching.
-- Definition of the permitted lead-time horizon.
-- Definition of training-only threshold estimation.
-- Definition of the minimum sample requirement and fallback procedure for conditional detectors.
+### 2.1 Data and features
 
-The anomaly detectors themselves have not yet been fitted and evaluated in the notebook. Therefore, this report does not include final FAR, event precision, event recall, detection-delay, lead-time, or runtime results.
+The final strategy table evaluates the same **31,556 test windows**. The model input is the six continuous five-minute mean features: `TP2_mean`, `TP3_mean`, `H1_mean`, `DV_pressure_mean`, `Oil_temperature_mean`, and `Motor_current_mean`. Event labels and state metadata are not detector features.
 
-## 3. Temporal Split Audit
+The chronological boundary is `2020-04-18 00:00:00`; training contains 18,575 windows. Scaling and anomaly-score thresholds are intended to be estimated using training data only and then held fixed during test evaluation.
 
-The final audited dataset contains 50,131 usable five-minute windows. The chronological split is defined at `2020-04-18 00:00:00`.
+### 2.2 Strategies
 
-| Dataset partition | Number of windows | Time range |
-|---|---:|---|
-| Training | 18,575 | `2020-02-01 00:00:00` to `2020-04-17 23:58:50` |
-| Test | 31,556 | `2020-04-18 00:03:50` to `2020-09-01 03:57:24` |
-| Excluded boundary-crossing windows | 0 | None |
-| **Total usable windows** | **50,131** | — |
+1. **Global:** one detector fitted to the training population.
+2. **Known-state conditional:** state-specific detectors for the three-state `COMP_mean` rule (`COMP_mean = 0`, `COMP_mean = 1`, or transitional).
+3. **Discovered-state conditional:** state-specific detectors for K-Means k=2, K-Means k=4, or GMM k=4 labels.
+4. **Hybrid:** the known-state conditional alert mask combined with a rolling GMM higher-current-state-share rule over one-hour or two-hour windows.
 
-The audit verified that:
+### 2.3 Recorded events and metrics
 
-- All retained windows have the expected five-minute duration.
-- No retained window crosses the train/test boundary.
-- The final training window ends before the first test window begins.
-- The windows are chronologically ordered.
-- The training and test partitions do not overlap in time.
+Four recorded Air Leak intervals are used for event-level evaluation. The saved final table counts an event as detected when at least one valid alert episode matches the event under the notebook's matching procedure. Detection delay and pre-event lead time are reported separately. The number of alert windows and alert episodes describes alert burden.
 
-The final audited counts differ from the earlier provisional split counts recorded during Phase 2. The counts in this report are the final values after the Phase 3 split audit.
+**Important terminology:** windows outside documented event intervals are reported as *outside-event alerts*, not confirmed false positives. The dataset does not independently establish that every window outside the four intervals is normal. Therefore, the outside-event alert rate is a proxy for alert burden, not a verified false-positive rate.
 
-## 4. Features and Preprocessing
+## 3. Main strategy comparison
 
-The anomaly-detection feature set contains six continuous five-minute window features:
+The following values are from the final strategy-level table in the saved notebook output (31,556 test windows for every strategy).
 
-- `TP2_mean`
-- `TP3_mean`
-- `H1_mean`
-- `DV_pressure_mean`
-- `Oil_temperature_mean`
-- `Motor_current_mean`
+| Strategy | Alert windows | Alert rate | Events detected | Event coverage | Mean detection delay (min) | Mean lead time (min) | Alert episodes | Episodes outside events |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Global | 1,527 | 4.839% | 4/4 | 100% | 6.0 | 21.917 | 77 | 68 |
+| Known-state conditional | 1,194 | 3.784% | 3/4 | 75% | 215.694 | 17.567 | 366 | 361 |
+| Discovered-state conditional (K-Means k=2) | 342 | 1.084% | 2/4 | 50% | 2,022.317 | 17.567 | 281 | 280 |
+| Discovered-state conditional (K-Means k=4) | 312 | 0.989% | 2/4 | 50% | 184.650 | 17.567 | 251 | 250 |
+| Discovered-state conditional (GMM k=4) | 1,849 | 5.859% | 4/4 | 100% | 41.767 | 42.567 | 323 | 315 |
+| Hybrid (1h state share) | 2,534 | 8.030% | 4/4 | 100% | 16.125 | 17.567 | 351 | 344 |
+| Hybrid (2h state share) | 2,499 | 7.919% | 4/4 | 100% | 29.875 | 17.567 | 351 | 344 |
 
-The notebook validated that these matrices contain no missing or infinite values in the audited data. `StandardScaler` was fitted on the training data only and then applied to the test data.
+### Interpretation
 
-Operating-state labels, timestamps, and Air Leak annotations are used for grouping or evaluation, not as anomaly-detector input features. Event annotations are not used to fit detectors, select states, or estimate thresholds.
+- Global detection identifies all four recorded events and has 77 alert episodes. Its event coverage is high in this dataset, with lower episode count than the conditional and hybrid approaches.
+- Known-state conditional detection produces fewer alert windows than Global (1,194 versus 1,527) but detects three rather than four recorded events and has a much larger mean detection delay. This is a trade-off, not an unqualified improvement.
+- K-Means conditional strategies produce the fewest alert windows in this comparison, but detect only two of four events. Lower alert counts alone do not establish better detection.
+- GMM k=4 detects all four recorded events, but has more alert windows than Global (1,849 versus 1,527) and a higher alert rate (5.859% versus 4.839%). It does not support a claim that discovered-state conditioning always reduces alert burden.
+- Both Hybrid variants detect all four events but have the highest alert-window counts and alert rates in the table. Their extra coverage comes with more outside-event alerts and episodes.
+- The reported mean delay and lead-time columns summarize different event conditions and should not be treated as interchangeable. The four-event sample is small, so these averages are sensitive to individual events.
 
-## 5. Operating-State Representations
+## 4. Detector-level alert counts by strategy
 
-### 5.1 Known States
+The final detector breakdown reports these test-alert counts and rates:
 
-Known operating states are defined from `COMP_mean`:
+| Strategy | Detector | Test alerts | Test alert rate |
+|---|---|---:|---:|
+| Global | MAD | 51 | 0.162% |
+| Global | Robust Mahalanobis | 40 | 0.127% |
+| Global | Isolation Forest | 1,510 | 4.785% |
+| Known-state conditional | MAD | 173 | 0.548% |
+| Known-state conditional | Robust Mahalanobis | 917 | 2.906% |
+| Known-state conditional | Isolation Forest | 349 | 1.106% |
+| K-Means k=2 conditional | MAD | 165 | 0.523% |
+| K-Means k=2 conditional | Robust Mahalanobis | 180 | 0.570% |
+| K-Means k=2 conditional | Isolation Forest | 203 | 0.643% |
+| K-Means k=4 conditional | MAD | 123 | 0.390% |
+| K-Means k=4 conditional | Robust Mahalanobis | 154 | 0.488% |
+| K-Means k=4 conditional | Isolation Forest | 172 | 0.545% |
+| GMM k=4 conditional | MAD | 1,518 | 4.811% |
+| GMM k=4 conditional | Robust Mahalanobis | 1,507 | 4.776% |
+| GMM k=4 conditional | Isolation Forest | 445 | 1.410% |
 
-- **Off:** `COMP_mean == 0`
-- **On:** `COMP_mean == 1`
-- **Transition:** `0 < COMP_mean < 1`
+These are detector-level counts. They should not be added across detectors to infer unique windows, because the same window can be flagged by more than one detector. Strategy-level counts are based on the notebook's strategy-level combined masks.
 
-Training-state counts are:
+## 5. Known-state versus discovered-state analysis
 
-| State | Training windows | Share |
+### 5.1 State distribution
+
+The final state-size table reports the following train/test distributions:
+
+| Representation | Train state counts | Test state counts |
+|---|---|---|
+| Known-state | 691 / 12,950 / 4,934 | 2,266 / 17,885 / 11,405 |
+| K-Means k=2 | 17,834 / 741 | 29,295 / 2,261 |
+| K-Means k=4 | 10,239 / 4,690 / 679 / 2,967 | 12,138 / 10,597 / 1,493 / 7,328 |
+| GMM k=4 | 8,651 / 4,843 / 4,413 / 668 | 9,119 / 10,679 / 9,633 / 2,125 |
+
+The labels are model-specific. A cluster index is not a shared semantic label across different clustering algorithms.
+
+### 5.2 Train/test distribution shift
+
+| Representation | Total variation distance | Largest state-share change |
 |---|---:|---:|
-| Off | 691 | 3.72% |
-| On | 12,950 | 69.72% |
-| Transition | 4,934 | 26.56% |
+| GMM k=4 | 17.68 percentage points | 17.68 pp |
+| K-Means k=4 | 16.66 pp | 16.66 pp |
+| Known-state | 13.04 pp | 13.04 pp |
+| K-Means k=2 | 3.18 pp | 3.18 pp |
 
-Test-state counts are:
+K-Means k=2 has the smallest measured distribution shift, but its training distribution is highly imbalanced (96.01% in one cluster). The state-distribution metric is descriptive and is not sufficient to choose a model on its own.
 
-| State | Test windows | Share |
+### 5.3 Descriptive agreement with rule-based states (ARI)
+
+| Clustering model | Train ARI | Test ARI |
 |---|---:|---:|
-| Off | 2,266 | 7.18% |
-| On | 17,885 | 56.68% |
-| Transition | 11,405 | 36.14% |
+| K-Means k=2 | 0.1802 | 0.2177 |
+| K-Means k=4 | 0.3842 | 0.3098 |
+| GMM k=4 | 0.5471 | 0.5785 |
 
-The difference between training and test proportions is documented as a potential operating-pattern shift. It is not, by itself, treated as evidence of anomalous behaviour.
+ARI is reported as descriptive agreement with rule-based states, not as anomaly-detection accuracy or proof that clusters correspond to physical operating states.
 
-### 5.2 Discovered States
+### 5.4 Conditional-model score-count validation
 
-K-Means and GMM are considered as alternative state-discovery methods.
+The final validation table contains 12 GMM state-detector combinations, 12 K-Means k=4 combinations, 6 K-Means k=2 combinations, 9 known-state combinations, and 3 global detectors. The saved validation output reports zero train-score-count mismatches and zero test-score-count mismatches for these combinations. This establishes array-count alignment in that output; it does not establish statistical adequacy or reliable generalization for small states.
 
-The K-Means comparison produced:
+## 6. Operating-state-share monitoring and Hybrid strategy
 
-- \(K=2\): Silhouette score `0.6885`, with a highly imbalanced assignment of approximately 96.01% and 3.99%.
-- \(K=4\): Silhouette score `0.4770`.
+The rolling share monitors use GMM-derived higher-current-state indicators over one-hour and two-hour windows. The saved diagnostic output uses the 99.5th percentile of training shares and reports a threshold of **1.0** for both durations. With a strict `share > threshold` rule, no test windows are flagged because the share is bounded by 1.0. The Hybrid strategy table therefore needs to be interpreted using the exact alert rule and mask construction in the final pipeline; the separate diagnostic output alone is not evidence that a standalone share monitor generated alerts.
 
-The two-cluster solution has the stronger Silhouette score and is retained as the initial geometric baseline. The four-cluster solution is retained for comparison and sensitivity analysis. The Silhouette result alone does not establish which configuration is best for conditional anomaly detection.
+A separate counterfactual experiment changes state metadata in a copy of six control windows, not raw sensor values. At share thresholds 0.6, 0.7, and 0.8, all six counterfactual windows are flagged for both durations, compared with zero original alerts. This verifies the behavior of the share rule under that constructed state-distribution change. It is a rule-behavior test, not a physical Air Leak simulation.
 
-For GMM, the notebook reported BIC values of approximately `24,735` for \(K=2\), `-34,362` for \(K=3\), and `-123,476` for \(K=4\). The BIC trend over the tested values does not establish a definitive component count by itself. Seed-stability results were also examined; the reported ARI values include `1.000` for \(K=4\), `0.969` for \(K=5\), and `0.932` for \(K=6\).
+## 7. Synthetic sensor-injection experiment
 
-A four-component GMM state contained 668 training windows, approximately 3.6% of the training set. This is below the protocol’s minimum support for fitting a separate conditional detector and will therefore require the documented fallback procedure.
+A separate copy of the test matrix was used to reduce `TP2_mean` by **0.5 original feature units** across six consecutive five-minute windows (30 minutes). The original test matrix was preserved.
 
-The ARI between rule-defined states and K-Means \(K=2\) assignments is `0.1802`. This value is descriptive and was not used to select the clustering model.
+| Evaluation | Detector | Alerts before | Alerts after | New alerts in injected windows |
+|---|---|---:|---:|---:|
+| Fixed-state sensor injection | MAD | 0 | 0 | 0 |
+| Fixed-state sensor injection | Robust Mahalanobis | 3 | 6 | 3 |
+| Fixed-state sensor injection | Isolation Forest | 0 | 0 | 0 |
+| Global sensor injection | MAD | 0 | 0 | 0 |
+| Global sensor injection | Robust Mahalanobis | 0 | 0 | 0 |
+| Global sensor injection | Isolation Forest | 6 | 6 | 0 |
 
-## 6. Evaluation Protocol
+The experiment shows that response depends on detector and conditioning strategy. Robust Mahalanobis produced three new alerts in the fixed-state setup, while the other fixed-state detectors did not. The global Isolation Forest already flagged all six windows before injection, so the injection did not create new alerts there. These results do not establish general real-fault sensitivity; the injection modifies one feature in a controlled copy and does not reproduce all physical fault mechanisms.
 
-### 6.1 Window-Level Metrics
+The notebook also explores injection magnitude and duration sensitivity, but the reported summary above should be used only for the explicitly specified 0.5-unit, 30-minute case. Any additional sensitivity claim should be tied to the corresponding executed output table.
 
-The planned window-level metric is the False Alarm Rate (FAR), calculated as the proportion of normal-reference test windows flagged as anomalous.
+## 8. Computational cost and parameter sensitivity
 
-For this analysis, test windows overlapping any of the four documented Air Leak intervals are excluded from the normal reference set. Because observation-level ground-truth labels are unavailable, this is reported as a recorded-event-based estimate rather than a fully ground-truth-validated false-alarm rate.
+The notebook contains a five-repeat inference-timing experiment and an Isolation Forest `n_estimators` sensitivity experiment (100, 200, and 300 estimators). Timing results depend on the execution environment. Training time is not populated consistently for every strategy/model object, so the current output does not support a complete apples-to-apples comparison of end-to-end fitting cost across all strategies. Runtime claims should be restricted to the measured inference runs and the saved parameter-sensitivity table, not generalized beyond that environment.
 
-### 6.2 Event-Level Metrics
+## 9. Limitations
 
-For the four documented Air Leak events, the protocol defines:
+1. **Only four recorded Air Leak events.** Event coverage percentages and average timing can change substantially with one event.
+2. **Incomplete normal labels.** Outside-event alerts are not verified false positives; the absence of a recorded event does not prove normal operation.
+3. **State distribution changes.** The known-state, K-Means k=4, and GMM k=4 distributions shift between train and test. Conditional thresholds may be affected by state-specific sample size and distribution change.
+4. **Rare states.** Some discovered states have relatively few training windows, which can make state-specific estimates unstable.
+5. **State definition differs by phase.** Phase 2 includes an exploratory four-state profile, while the final Phase 3 pipeline uses a three-state `COMP_mean` rule. These definitions must be named explicitly in the report.
+6. **Synthetic experiments are limited.** The sensor injection changes one pressure feature; the state-share counterfactual changes metadata only.
+7. **Notebook output consistency.** Some intermediate cells retain older outputs or report different window/event summaries than the final strategy comparison. The final table at the end of the notebook should be the source of truth only after the notebook is restarted and run from top to bottom.
+8. **Reproducibility audit is not complete.** The notebook's Phase 3.7 section still presents the clean-kernel audit as a checklist. It must not be described as passed until actually executed successfully from a fresh kernel with the dataset available.
 
-- **Event Recall:** the proportion of documented events detected.
-- **Event Precision:** the proportion of alert episodes that match a documented event.
-- **Detection Delay:** elapsed time from event start to the first valid alert after the event starts.
-- **Lead Time:** elapsed time between a valid pre-event alert and the event start.
-- **Runtime:** fitting time and inference time, recorded separately.
+## 10. Answer to the research question
 
-The four event intervals overlap 991 test windows in total:
+The saved final comparison does **not** support a universal claim that conditioning reduces false alarms while preserving event detection.
 
-| Event | Overlapping test windows |
-|---|---:|
-| Air Leak 1 | 286 |
-| Air Leak 2 | 79 |
-| Air Leak 3 | 571 |
-| Air Leak 4 | 55 |
-| **Total** | **991** |
+- Known-state conditioning reduces alert windows relative to Global (1,194 vs. 1,527) but detects three rather than four recorded events and has a longer mean detection delay.
+- K-Means conditional strategies reduce alert burden substantially but detect only two of the four events in the final strategy table.
+- GMM k=4 and both Hybrid strategies detect all four events, but their alert-window counts and rates exceed the Global strategy.
+- The state-distribution and ARI results show that different clusterings represent operating conditions differently; neither measure alone establishes which strategy is best for anomaly detection.
 
-These are overlap counts, not detector results.
+The defensible conclusion is a trade-off between event coverage, alert burden, timing, and state representation. The small number of events and lack of fully verified normal labels limit claims about true false-positive reduction and generalization.
 
-### 6.3 Alert Episodes and Matching
+## 11. Finalization items before delivery
 
-Consecutive anomalous windows are grouped into an alert episode when they belong to the same temporal segment and the gap between consecutive alert-window starts is no more than 10 minutes.
+The following are still required before calling the project fully reproducible:
 
-Sensitivity checks are planned with alternative maximum gaps of 5 and 15 minutes. An alert episode matches an Air Leak event when their time intervals overlap.
+1. Restart the kernel and run the entire current notebook from the first cell to the last with the raw MetroPT-3 CSV available.
+2. Reconcile the boundary-crossing-window diagnostic with the canonical split counts.
+3. Reconcile the rolling state-share threshold (`1.0`, strict `>` yields zero standalone alerts) with the Hybrid masks and ensure the final rule is documented consistently.
+4. Verify that final event matching, detection-delay, lead-time, and outside-event episode tables are generated by the same final execution and use consistent definitions.
+5. Align the Phase 2/Phase 3 Markdown text and final report tables with the final execution; remove or label stale outputs.
+6. Update README and dependency documentation, remove only confirmed temporary files, inspect Git diff, and commit the verified final artifacts.
 
-### 6.4 Lead-Time Horizon
-
-The primary permitted lead-time horizon is 60 minutes before an event begins. Sensitivity analyses are planned at 30 and 120 minutes.
-
-### 6.5 Thresholds and Score-to-Alert Rule
-
-Thresholds are estimated using training anomaly scores only. The primary threshold is the 99.5th percentile, with 99th and 99.9th percentiles retained for sensitivity analysis.
-
-For global models, the threshold is estimated from training scores across the training population. For conditional models, thresholds are estimated separately for each state or cluster when there are enough training observations.
-
-A test window is flagged when its anomaly score is strictly greater than the applicable threshold.
-
-### 6.6 Minimum State Support and Fallback
-
-A conditional detector requires at least 200 training windows in its state. If a state has fewer than 200 training windows, the protocol falls back to the global detector of the same algorithm. Any fitting failure will be recorded explicitly.
-
-## 7. Planned Anomaly Detection Models
-
-The three primary algorithms are:
-
-1. **MAD Robust Z-Score:** robust feature-level deviation scores based on medians and median absolute deviations, combined into a documented window-level score.
-2. **Robust Mahalanobis Distance using MCD:** multivariate robust distances estimated from training data.
-3. **Isolation Forest:** an unsupervised detector fitted on training data, with anomaly scores oriented consistently across configurations.
-
-Each algorithm is planned for the global, known-state conditional, and discovered-state conditional strategies. This defines nine primary algorithm/strategy combinations before sensitivity analyses.
-
-## 8. Work Not Yet Completed
-
-At the current notebook checkpoint, the following work remains:
-
-- Fitting and validating the MAD Robust Z-Score detector.
-- Fitting and validating Robust Mahalanobis models using MCD.
-- Fitting and validating Isolation Forest models.
-- Producing anomaly scores and applying the predefined thresholds.
-- Computing the test alert counts and FAR for each configuration.
-- Evaluating event recall, event precision, detection delay, and lead time.
-- Running threshold, model, state-size, and alert-stability sensitivity analyses.
-- Running synthetic within-state sensor-drift and pseudo-Air-Leak experiments.
-- Evaluating operating-state-share monitoring and the hybrid strategy under the reviewed protocol.
-- Preparing the final comparison tables, plots, conclusions, and technical report.
-
-No final detector results or claim of superiority is reported at this stage.
-
-## 9. Limitations and Interpretation
-
-The planned evaluation has several limitations:
-
-- Only four documented Air Leak events are available.
-- Recorded event intervals may not identify the exact physical fault onset or every anomalous observation.
-- Windows outside documented intervals cannot automatically be assumed to be fully normal.
-- Conditional models may be unreliable for states with insufficient training data.
-- The train/test operating-state proportions differ.
-- Clustering results depend on feature selection, scaling, algorithm, and cluster/component count.
-- Synthetic anomalies are controlled tests and are not equivalent to real Air Leak events.
-- Threshold and event-construction choices can affect reported performance.
-
-These limitations will be considered when interpreting the final results.
-
-## 10. Current Status and Next Steps
-
-Phase 3.1 has established and documented the split audit, feature set, operating-state representations, metrics, alert-episode rule, lead-time horizon, threshold procedure, and minimum state-support rule.
-
-The next step is to implement the MAD Robust Z-Score detector first, validate its outputs, and then implement Robust Mahalanobis distance and Isolation Forest under the same protocol. Subsequent stages will compare the models and strategies on real Air Leak events and controlled synthetic anomalies.
-
-**Phase 3.1:** Evaluation protocol and split audit documented.
-
-**Phase 3.2 onward:** Detector implementation and evaluation remain in progress.
-
-**Final research conclusion:** Not yet available.
+Until these items are complete, the numerical comparisons in this report are a faithful summary of the saved final notebook outputs, not a claim that a clean-kernel reproduction has already passed.

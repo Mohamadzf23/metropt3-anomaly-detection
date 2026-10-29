@@ -1,36 +1,72 @@
-# Phase 2 Delivery Report
-## MetroPT-3 State-Conditional Unsupervised Anomaly Detection
+# Phase 2 Delivery Report — Preprocessing, Feature Engineering, and Operating-State Analysis
 
-## 1. Project Overview
+**Project:** MetroPT-3 Unsupervised Anomaly Detection  
+**Evidence basis:** the saved outputs and source cells in `metropt3_anomaly_detection(20261028-231014).ipynb`  
+**Status:** preprocessing and state-discovery results documented; two notebook consistency items remain open and are explicitly recorded below.
 
-Phase 2 focused on developing the preprocessing workflow for the MetroPT-3 air-compressor dataset, constructing fixed-duration analysis windows, preparing a chronological train/test split, and investigating rule-defined and clustering-discovered operating states.
+---
 
-The purpose of this phase was to prepare candidate data representations and operating-state definitions for the conditional anomaly-detection experiments planned for Phase 3. Phase 2 does not establish that any detector performs better than another.
+## 1. Objective and scope
 
-## 2. Work Completed
+Phase 2 converts the raw, irregularly sampled MetroPT-3 time series into five-minute window-level observations suitable for unsupervised anomaly detection. It documents temporal segmentation, window quality, feature construction, the chronological train/test split, and both rule-based and clustering-derived operating-state representations.
 
-The Phase 2 analysis in the notebook covered:
+This phase does not establish that any cluster is a verified physical compressor state, nor does it make anomaly-detection performance claims. Those are assessed separately in Phase 3.
 
-- Segmentation of the time series at temporal gaps greater than 60 seconds.
-- Aggregation of sensor observations into five-minute windows.
-- Calculation of window-level statistics for continuous sensor measurements.
-- Filtering windows with fewer than 25 observations.
-- Construction of a chronological training and test split at `2020-04-18 00:00:00`.
-- Selection and scaling of the six continuous sensor features used in the Phase 3 protocol.
-- Definition of rule-based operating states from `COMP_mean`.
-- Investigation of operating states discovered using K-Means and Gaussian Mixture Models (GMM).
-- Preliminary analysis of cluster stability, cluster sizes, state proportions, and overlap with documented Air Leak periods.
-- Examination of rolling operating-state-share monitoring as a supplementary analysis.
+## 2. Temporal segmentation
 
-The final split and feature checks were revisited and documented in Phase 3. The final audited counts are reported in the Phase 3 Delivery Report.
+The raw dataset contains **1,516,948 rows**. Timestamps are unique and sorted. A gap greater than **60 seconds** is treated as a temporal discontinuity and starts a new segment.
 
-## 3. Preprocessing and Window Construction
+| Diagnostic | Result |
+|---|---:|
+| Rows | 1,516,948 |
+| Gaps greater than 60 seconds | 331 |
+| Continuous segments | 332 |
+| Segments spanning at least five minutes | 293 |
+| Segments shorter than five minutes | 39 |
 
-The time series was divided into continuous segments whenever the time difference between consecutive observations exceeded 60 seconds. Within each segment, observations were aggregated into five-minute windows.
+The largest gaps include 172,918 seconds (about 48 hours), 130,476 seconds, and 100,981 seconds. Segmentation prevents a five-minute aggregate from bridging long periods with no observations. Segment IDs are retained as metadata for window construction and later episode logic.
 
-For each window, the notebook calculated mean, standard deviation, minimum, and maximum statistics for the sensor variables. Windows containing fewer than 25 observations were marked as unusable and excluded from the usable-window analysis.
+Within segments, sampling is close to ten seconds: median **10 s**, mean **9.985 s**, 99th percentile **12 s**, and maximum **30 s**. There are 32 within-segment intervals longer than 15 seconds and none longer than 30 seconds in the saved diagnostic output.
 
-The six continuous features carried forward into the Phase 3 protocol are:
+## 3. Five-minute window construction and quality
+
+The windowing step aggregates the sensor channels within five-minute intervals while preserving `segment_id`, window start/end times, and observation counts.
+
+| Window-quality measure | Result |
+|---|---:|
+| Aggregated windows before quality filtering | 50,584 |
+| Low-coverage windows | 453 |
+| Usable windows retained | 50,131 |
+| Retained percentage | 99.10% |
+| Minimum observations in a usable window | 25 |
+| Median observations per usable window | 30 |
+| Maximum observations in a usable window | 31 |
+| Missing feature values among usable windows | 0 |
+
+A window is considered usable when it contains at least 25 observations. The 453 low-coverage windows contain between 1 and 24 observations; the usable set contains 50,131 windows and no missing feature values in the saved output. Temporal coverage among all windows has mean **0.9648** and median **0.9600**. The minimum coverage is zero, which supports retaining an explicit usability check rather than assuming that every timestamp bin is well observed.
+
+The 14 raw sensor channels used for aggregation are `TP2`, `TP3`, `H1`, `DV_pressure`, `Reservoirs`, `Oil_temperature`, `Motor_current`, `COMP`, `DV_eletric`, `Towers`, `MPG`, `LPS`, `Pressure_switch`, `Oil_level`, and `Caudal_impulses`. Window-level features include mean, standard deviation, minimum, and maximum for these channels, yielding **56 candidate sensor features**.
+
+## 4. Chronological train/test split
+
+The documented split boundary is **2020-04-18 00:00:00**. The canonical saved split output reports:
+
+| Split | Windows | Start | End |
+|---|---:|---|---|
+| Training | 18,575 | 2020-02-01 00:00:00 | 2020-04-17 23:58:50 |
+| Test | 31,556 | 2020-04-18 00:03:50 | 2020-09-01 03:57:24 |
+| Excluded in canonical split output | 0 | — | — |
+| Total usable input windows | 50,131 | — | — |
+
+The split is chronological and the train/test feature matrices have shapes `(18575, 56)` and `(31556, 56)`. The selected six-feature matrix used for the main anomaly-detection experiments has no missing or infinite values. Preprocessing transformations, clusterers, detectors, and score thresholds are intended to be fitted/calibrated on training data only.
+
+### Split-boundary consistency item
+
+The notebook also contains an earlier diagnostic that identifies **one five-minute window** spanning the boundary (`2020-04-17 23:58:50` to `2020-04-18 00:03:50`). Other cells report zero excluded windows and list that interval differently across metadata snapshots. The totals 18,575 + 31,556 equal 50,131, but the saved outputs are not fully consistent about the crossing window. This report therefore records the canonical split counts while leaving the crossing-window reconciliation as an explicit finalization check; the notebook should not be described as having passed a clean-kernel audit until this is resolved.
+
+## 5. Feature engineering for anomaly detection
+
+The common six-feature input set is:
 
 - `TP2_mean`
 - `TP3_mean`
@@ -39,115 +75,83 @@ The six continuous features carried forward into the Phase 3 protocol are:
 - `Oil_temperature_mean`
 - `Motor_current_mean`
 
-`Reservoirs` was not included in this feature set because the preliminary analysis identified it as extremely highly correlated with `TP3`, making redundant information a concern. Timestamp fields, operating indicators, cluster labels, and event annotations were not included as continuous anomaly-detector input features.
+Each is the mean value over a five-minute window. The feature set is used consistently for global and conditional anomaly detectors and for operating-state discovery. State labels and recorded event annotations are metadata, not detector input features.
 
-## 4. Operating-State Definitions
+A `StandardScaler` is fitted on training data and then applied unchanged to test data. The selected features are present in both splits and have no missing values. No imputation is required for this six-feature matrix in the saved run.
 
-### 4.1 Rule-Defined Operating States
+## 6. Rule-based operating-state definitions
 
-Rule-defined states were initially investigated using compressor-control information, particularly `COMP_mean`. The Phase 3 protocol uses the following categories:
+The notebook contains two related state-labeling schemes at different stages. They should not be conflated.
 
-- **Off:** `COMP_mean == 0`
-- **On:** `COMP_mean == 1`
-- **Transition:** `0 < COMP_mean < 1`
+### 6.1 Exploratory four-state profile in Phase 2
 
-In the final audited training set, these states contained:
+An exploratory state profile combines compressor-control behavior and motor-current behavior to distinguish low-current operation, higher-current operation, transitional behavior, and an inactive-control/high-current pattern. The saved exploratory training counts are:
 
-| State | Training windows | Percentage of training windows |
+| Exploratory state | Training windows | Share |
 |---|---:|---:|
-| Off | 691 | 3.72% |
-| On | 12,950 | 69.72% |
-| Transition | 4,934 | 26.56% |
+| `COMP_active_low_current` | 8,782 | 47.28% |
+| `Transitional` | 4,934 | 26.56% |
+| `COMP_active_higher_current` | 4,168 | 22.44% |
+| `COMP_inactive_high_current` | 691 | 3.72% |
+| **Total** | **18,575** | **100%** |
 
-The small number of Off-state training windows is an important consideration for conditional models. The state proportions also differ between the training and test periods, so results will need to be interpreted with possible operating-pattern changes in mind.
+The rare `COMP_inactive_high_current` group contains 691 training windows (3.72%), so state-specific estimates for that group require caution.
 
-### 4.2 K-Means State Discovery
+### 6.2 Three-state rule used in the final Phase 3 pipeline
 
-K-Means clustering was investigated using scaled continuous sensor features.
+The final Phase 3 state-size output uses the simpler control-signal rule based on `COMP_mean`:
 
-The notebook compared two- and four-cluster solutions:
+| State | Rule | Train windows | Train share | Test windows | Test share |
+|---|---|---:|---:|---:|---:|
+| `COMP_mean = 0` | Control signal off throughout the window | 691 | 3.72% | 2,266 | 7.18% |
+| `COMP_mean = 1` | Control signal on throughout the window | 12,950 | 69.72% | 17,885 | 56.68% |
+| `Transitional` | `0 < COMP_mean < 1` | 4,934 | 26.56% | 11,405 | 36.14% |
+| **Total** | | **18,575** | **100%** | **31,556** | **100%** |
 
-- **K-Means, \(K=2\):** Silhouette score of approximately `0.6885`.
-- **K-Means, \(K=4\):** Silhouette score of approximately `0.4770`.
+These labels describe the control signal within each window; `COMP_mean = 1` should not be interpreted as a direct measurement of compressor load. The train/test proportions differ, especially for the fully-on and transitional states. This shift matters because conditional detectors estimate a reference distribution separately for each state.
 
-The two-cluster solution has the higher Silhouette score and is retained as the stronger geometric baseline. However, the two-cluster assignment is highly imbalanced, with approximately 96% of training windows assigned to one cluster and 4% to the other. This imbalance may limit the reliability of a separate conditional model for the smaller cluster.
+The four-state exploratory profile and three-state final Phase 3 rule are different definitions. The report and thesis should state which one is used in each experiment and avoid presenting the tables as if they were the same labeling scheme.
 
-The four-cluster solution is retained for comparison and sensitivity analysis. It is not treated as the preferred solution solely because it produces more detailed partitions.
+## 7. Unsupervised operating-state discovery
 
-### 4.3 Gaussian Mixture Model State Discovery
+K-Means and Gaussian Mixture Models were fitted to the six standardized continuous sensor means. Scaling is based on training data. Candidate cluster counts were assessed using training-side criteria such as silhouette score, cluster/component sizes, stability across seeds, and BIC for GMM where applicable. Rule-based labels were not used as the target for fitting the clusterers.
 
-GMM configurations with different numbers of components were investigated using BIC and seed-stability analysis.
+### K-Means candidates
 
-For the reported GMM comparison:
+The saved diagnostic reports a sampled Silhouette score of **0.6885 for K-Means k=2** and **0.4770 for k=4**. However, k=2 is highly imbalanced: 96.01% of training windows fall in one cluster and 3.99% in the other. The higher silhouette value alone does not establish that k=2 is the better conditional-monitoring representation.
 
-- BIC decreased substantially as the number of components increased over the examined range.
-- The recorded values include approximately `24,735` for \(K=2\), `-34,362` for \(K=3\), and `-123,476` for \(K=4\).
-- The notebook reported high seed stability for several configurations, including ARI values of `1.000` for \(K=4\), `0.969` for \(K=5\), and `0.932` for \(K=6\).
+The final state counts are:
 
-Because BIC continued to decrease across the tested configurations, the reported values do not, by themselves, establish a definitive optimal component count. Component sizes, stability, interpretability, and suitability for conditional modelling must also be considered.
+| Model | Train state counts | Test state counts |
+|---|---|---|
+| K-Means k=2 | 17,834 / 741 | 29,295 / 2,261 |
+| K-Means k=4 | 10,239 / 4,690 / 679 / 2,967 | 12,138 / 10,597 / 1,493 / 7,328 |
+| GMM k=4 | 8,651 / 4,843 / 4,413 / 668 | 9,119 / 10,679 / 9,633 / 2,125 |
 
-One GMM component in the four-component analysis contained 668 training windows, approximately 3.6% of the training data. This small component was flagged as having limited support for a reliable state-specific detector.
+The ordering of cluster IDs is model-specific; cluster ID 0 in one method does not have the same meaning as cluster ID 0 in another method.
 
-### 4.4 Agreement with Rule-Defined States
+### Train/test distribution shift
 
-The notebook calculated an ARI of approximately `0.1802` between the rule-defined states and the K-Means \(K=2\) assignments.
+The final state-distribution comparison reports total variation distance (TVD) in percentage points:
 
-This ARI is descriptive: it indicates limited agreement between these two state representations. It is not used as the primary criterion for choosing a clustering configuration, and cluster identifiers are not interpreted as physical fault labels.
+| State representation | Train/test TVD | Largest single-state share change |
+|---|---:|---:|
+| GMM k=4 | 17.68 pp | 17.68 pp |
+| K-Means k=4 | 16.66 pp | 16.66 pp |
+| Known-state (three-state rule) | 13.04 pp | 13.04 pp |
+| K-Means k=2 | 3.18 pp | 3.18 pp |
 
-## 5. Preliminary Air Leak and State-Share Analysis
+The lower TVD for K-Means k=2 must be interpreted alongside its severe cluster imbalance. A more stable proportion distribution does not by itself imply more useful anomaly detection.
 
-The notebook examined the overlap between test windows and the four documented Air Leak intervals. In the final Phase 3 audit, the four intervals overlapped 991 test windows:
+## 8. Phase 2 conclusions
 
-| Event | Overlapping test windows |
-|---|---:|
-| Air Leak 1 | 286 |
-| Air Leak 2 | 79 |
-| Air Leak 3 | 571 |
-| Air Leak 4 | 55 |
-| **Total** | **991** |
+1. Temporal segmentation identified 331 long gaps and divided the raw data into 332 continuous segments.
+2. Five-minute aggregation generated 50,584 candidate windows; 50,131 met the coverage rule and were retained.
+3. The selected six mean features are complete in both the chronological training and test sets and are scaled using training-fitted parameters.
+4. Rule-based states and unsupervised clusters provide alternative ways to represent operating conditions, but their definitions and state counts differ.
+5. Train/test state-distribution shift is present for the known-state and four-cluster representations. This is a relevant context for Phase 3 conditional thresholds.
+6. The saved outputs still require reconciliation of the one boundary-crossing window and a clean-kernel execution before reproducibility can be claimed.
 
-These counts describe temporal overlap only; they are not anomaly-detection results.
+## 9. Handoff to Phase 3
 
-A preliminary analysis found that a GMM cluster was strongly associated with windows overlapping the documented Air Leak periods. This is treated as an observed association, not as evidence of validated detection performance. The cluster labels and Air Leak annotations are not anomaly-detector input features.
-
-The notebook also found that the previously examined GMM state-share threshold of `1.0`, under the rule `share > threshold`, produced no test alerts. This configuration is therefore not considered a successful monitoring result. The share definition, rolling-window method, and threshold procedure require further review before state-share monitoring can be evaluated.
-
-## 6. Limitations and Interpretation
-
-The Phase 2 state-discovery results have several limitations:
-
-- Rule-defined states depend on the selected control-signal definitions.
-- The Off state and some discovered clusters contain relatively few training windows.
-- K-Means Silhouette scores favour two clusters, but the resulting cluster sizes are highly imbalanced.
-- GMM BIC decreased across the tested range and did not, by itself, resolve the final component count.
-- Cluster stability and agreement with rule-defined states do not establish that clusters correspond to physically meaningful operating modes.
-- Overlap between a cluster and a documented Air Leak interval does not establish anomaly-detection performance.
-- The documented Air Leak intervals are contextual annotations and do not provide complete ground-truth labels for every window.
-
-## 7. Work Not Yet Completed
-
-The following activities were not completed in Phase 2 and remain part of Phase 3:
-
-- Implementation and evaluation of the MAD Robust Z-Score detector.
-- Implementation and evaluation of Robust Mahalanobis distance using MCD.
-- Implementation and evaluation of Isolation Forest.
-- Comparison of global, known-state conditional, and discovered-state conditional detectors.
-- Final threshold sensitivity analysis.
-- Event-level evaluation of the four documented Air Leak periods using a predefined alarm-matching rule.
-- Synthetic anomaly experiments and control experiments.
-- Final evaluation of operating-state-share monitoring and the proposed hybrid strategy.
-- Final conclusions about false alarms, event detection, and the research question.
-
-No detector superiority or final performance metric is claimed in this report.
-
-## 8. Review Point and Current Status
-
-Phase 2 produced the windowed dataset, candidate feature representation, rule-defined operating states, and exploratory clustering results required to define the Phase 3 protocol.
-
-The final audited split, feature set, state definitions, and evaluation rules are documented in the Phase 3 notebook. The next step is to implement and validate the anomaly-detection models under the agreed training-only fitting and threshold procedures.
-
-**Phase 2:** Preprocessing, window construction, and candidate operating-state analysis completed.
-
-**Next phase:** Implement and evaluate the global and state-conditional anomaly detectors.
-
-**Final detection evaluation:** Not yet completed.
+Phase 3 uses the six-feature window matrix to compare global, known-state conditional, and clustering-derived conditional anomaly detection. Thresholds are calibrated from training scores; the test period is used for evaluation. Recorded Air Leak events and synthetic counterfactuals are reported separately. Outside-event alerts are not automatically treated as verified false positives because windows outside the four documented intervals are not independently labeled normal.
