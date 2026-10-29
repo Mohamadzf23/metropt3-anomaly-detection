@@ -2,246 +2,43 @@
   <img src="https://img.shields.io/badge/Project-Research%20Study-blue?style=for-the-badge" alt="Research study" />
   <img src="https://img.shields.io/badge/Phase%201-Complete-success?style=for-the-badge" alt="Phase 1 complete" />
   <img src="https://img.shields.io/badge/Phase%202-Complete-success?style=for-the-badge" alt="Phase 2 complete" />
-  <img src="https://img.shields.io/badge/Phase%203-Evaluation%20Implemented-brightgreen?style=for-the-badge" alt="Phase 3 evaluation implemented" />
+  <img src="https://img.shields.io/badge/Phase%203-Experimental%20Evaluation-brightgreen?style=for-the-badge" alt="Phase 3 experimental evaluation" />
   <img src="https://img.shields.io/badge/Python-3.10%2B-blue?style=for-the-badge&logo=python&logoColor=white" alt="Python" />
   <img src="https://img.shields.io/badge/Scikit--learn-ML-orange?style=for-the-badge&logo=scikitlearn&logoColor=white" alt="Scikit-learn" />
 </p>
 
 # MetroPT-3 Unsupervised Anomaly Detection Study
 
-A reproducible research study of unsupervised anomaly detection for industrial air-compressor telemetry. The project compares global detectors, operating-state-conditional detectors, clustering-discovered states, and supplementary hybrid monitoring on the MetroPT-3 dataset.
+An exploratory research project on unsupervised anomaly detection in industrial air-compressor telemetry using the [MetroPT-3 dataset](https://archive.ics.uci.edu/dataset/791/metropt+3+dataset). The notebook investigates sensor data quality and temporal behavior, builds window-level features, compares statistical and machine-learning detectors, and evaluates whether conditioning detectors on operating states changes alert volume and recorded Air Leak event coverage.
 
-> **Research status:** The main detector and strategy experiments have been implemented and evaluated in the notebook. A clean-kernel, end-to-end rerun and final repository/documentation audit remain part of the delivery checklist. Results below are experimental findings, not a production-ready fault-diagnosis system.
+> **Research status:** The final comparison and experiments are implemented in the notebook. A successful clean-kernel run with the raw dataset available is still required before claiming full end-to-end reproducibility. These results are offline research findings—not a validated real-time fault-diagnosis or safety system.
 
 ## Table of Contents
 
 - [Research Question](#research-question)
-- [Study Design](#study-design)
-- [Dataset and Preprocessing](#dataset-and-preprocessing)
-- [Detection Methods](#detection-methods)
-- [Detection Strategies](#detection-strategies)
-- [Evaluation Protocol](#evaluation-protocol)
-- [Main Results](#main-results)
-- [Synthetic and Counterfactual Experiments](#synthetic-and-counterfactual-experiments)
-- [State Discovery and Agreement](#state-discovery-and-agreement)
-- [Runtime and Reproducibility](#runtime-and-reproducibility)
 - [Repository Structure](#repository-structure)
-- [How to Run](#how-to-run)
+- [Dataset](#dataset)
+- [Notebook Workflow](#notebook-workflow)
+- [Preprocessing and Features](#preprocessing-and-features)
+- [Detection Methods and Strategies](#detection-methods-and-strategies)
+- [Evaluation Protocol](#evaluation-protocol)
+- [Final Results](#final-results)
+- [Synthetic Pressure-Drop Experiment](#synthetic-pressure-drop-experiment)
+- [Reproducibility and How to Run](#reproducibility-and-how-to-run)
 - [Limitations](#limitations)
 - [References](#references)
 
 ## Research Question
 
-**Primary research question**
+**Does conditioning unsupervised anomaly detection on compressor operating state reduce alerts compared with a global detector, and which is preferable: rule-based known states or states discovered by clustering?**
 
-> Does conditioning anomaly detection on the compressor's operating state reduce false alarms compared with a global detector, and how does conditioning on known operating states compare with states discovered through clustering?
+The notebook compares four detectors under three main strategies: a global model, conditional detection using rule-defined operating states, and conditional detection using the selected five-component Gaussian Mixture Model (`GMM_k5`). A supplementary 24-hour low-load monitoring rule and controlled synthetic pressure-drop experiments are also evaluated.
 
-The study addresses this question by comparing detection coverage, alert burden outside recorded Air Leak intervals, event-detection delay, state-distribution shift, and computational considerations. It also examines whether adding temporal state-share monitoring changes event coverage and alert volume.
-
-### Sub-questions
-
-1. How do MAD-based robust Z-scores, Robust Mahalanobis distance, and Isolation Forest compare on the same test partition?
-2. Does conditioning on rule-defined operating states behave differently from conditioning on K-Means or GMM states?
-3. What trade-offs appear between recorded-event coverage, detection delay, and alerts outside recorded events?
-4. How sensitive are results to injected pressure-drop magnitude and duration?
-5. What can state-share counterfactuals establish about the monitoring rule—and what can they not establish about a physical Air Leak?
-
-## Study Design
-
-The workflow uses chronological data partitioning and training-only fitting/calibration to reduce temporal leakage.
-
-| Design item | Current setting |
-|---|---|
-| Raw dataset | MetroPT-3 industrial air-production system telemetry |
-| Window length | 5 minutes |
-| Window usability filter | At least 25 raw samples per window |
-| Gap-based segmentation | Split recording segments when gaps exceed 60 seconds |
-| Train/test boundary | `2020-04-18 00:00:00` |
-| Training windows | 18,575 |
-| Test windows | 31,556 |
-| Total usable windows | 50,131 |
-| Boundary-crossing windows | 0 in the recorded split audit |
-| Primary training threshold | 99.5th percentile of training anomaly scores |
-| Conditional-model minimum support | 200 training windows; otherwise use the same detector's global fallback |
-| Alert episode grouping | Alerts grouped within the same segment when adjacent alert-window starts are no more than 10 minutes apart |
-| Early-warning horizon | 60 minutes before a recorded event |
-
-The test partition contains four documented Air Leak intervals. Event-level scores are therefore based on a small set of recorded events and should be interpreted cautiously.
-
-## Dataset and Preprocessing
-
-**Dataset source:** [UCI Machine Learning Repository — MetroPT-3 Dataset](https://archive.ics.uci.edu/dataset/791/metropt+3+dataset)
-
-The dataset contains approximately 1.52 million raw observations and 17 columns spanning February to September 2020.
-
-### Primary detector features
-
-The six continuous window-level mean features are:
-
-- `TP2_mean`
-- `TP3_mean`
-- `H1_mean`
-- `DV_pressure_mean`
-- `Oil_temperature_mean`
-- `Motor_current_mean`
-
-`Reservoirs` is excluded from the primary detector feature set because it is almost perfectly correlated with `TP3` (reported correlation approximately 0.99999). Operating-state labels, cluster labels, and event annotations are not included in the detector feature matrix.
-
-### Preprocessing safeguards
-
-- Sort records chronologically and split data at recording gaps exceeding 60 seconds.
-- Aggregate sensor readings into five-minute windows.
-- Keep windows with at least 25 raw observations.
-- Fit `StandardScaler` on the training partition only, then transform the test partition.
-- Fit detector parameters and calibrate score thresholds using training data only.
-- Keep recorded Air Leak intervals separate from model fitting and threshold selection.
-
-### Recorded Air Leak intervals
-
-| Event | Start | End | Test windows overlapping interval |
-|---|---|---|---:|
-| Air Leak 1 | 2020-04-18 00:00 | 2020-04-18 23:59 | 286 |
-| Air Leak 2 | 2020-05-29 23:30 | 2020-05-30 06:00 | 79 |
-| Air Leak 3 | 2020-06-05 10:00 | 2020-06-07 14:30 | 571 |
-| Air Leak 4 | 2020-07-15 14:30 | 2020-07-15 19:00 | 55 |
-| **Total** | — | — | **991** |
-
-The four intervals provide contextual event references; they are not a complete ground-truth labeling of every test window.
-
-## Detection Methods
-
-Three primary unsupervised detectors are compared.
-
-| Detector | Role | Score interpretation |
-|---|---|---|
-| MAD-based Robust Z-Score | Robust feature-wise deviation from training medians, aggregated into a window-level score | Larger values indicate a more unusual window |
-| Robust Mahalanobis (MCD) | Multivariate deviation using a robust covariance estimate from Minimum Covariance Determinant | Larger distances indicate a more unusual multivariate observation |
-| Isolation Forest | Tree-ensemble isolation-based anomaly scoring | The implementation negates `score_samples`, so larger values indicate greater anomaly score |
-
-Local Outlier Factor (LOF) is not included in the main results table because it was not established as a fully evaluated end-to-end detector in the reported comparison.
-
-## Detection Strategies
-
-| Strategy | Definition |
-|---|---|
-| **Global** | One detector calibrated on the full training reference set |
-| **Known-state conditional** | Separate detectors for rule-defined states based on `COMP_mean` |
-| **K-Means k=2 conditional** | Separate detectors for states discovered by K-Means with two clusters |
-| **K-Means k=4 conditional** | Separate detectors for states discovered by K-Means with four clusters |
-| **GMM k=4 conditional** | Separate detectors for states discovered by a four-component Gaussian Mixture Model |
-| **Hybrid, 1-hour share** | Known-state conditional alert OR a 1-hour rolling higher-current-state-share alert |
-| **Hybrid, 2-hour share** | Known-state conditional alert OR a 2-hour rolling higher-current-state-share alert |
-
-K-Means k=2, K-Means k=4, and GMM k=4 are kept distinct in the comparison; “discovered-state” does not silently combine them into one detector configuration.
-
-### Rule-defined states
-
-| State | Rule | Train windows | Train share | Test windows | Test share |
-|---|---|---:|---:|---:|---:|
-| Off / inactive | `COMP_mean == 0` | 691 | 3.72% | 2,266 | 7.18% |
-| On / active | `COMP_mean == 1` | 12,950 | 69.72% | 17,885 | 56.68% |
-| Transition | `0 < COMP_mean < 1` | 4,934 | 26.56% | 11,405 | 36.14% |
-| **Total** | — | **18,575** | **100%** | **31,556** | **100%** |
-
-The difference in state proportions is treated as operational distribution shift. It does not by itself establish sensor drift or a model failure.
-
-## Evaluation Protocol
-
-The notebook evaluates documented events, alert burden outside those intervals, and separate synthetic/counterfactual experiments.
-
-### Metrics
-
-- **Recorded-event coverage:** number of the four recorded events flagged by the strategy.
-- **Alert windows:** number of test windows crossing the calibrated score threshold or hybrid rule.
-- **Alert rate:** alert windows divided by all test windows.
-- **Outside-event alert windows/rate:** alerts in windows outside the recorded event intervals. This is a reference-based measure, not a verified false-positive rate because all remaining windows are not independently confirmed normal.
-- **Detection delay:** time from recorded event start to the first qualifying detection under the strategy's event-evaluation rule.
-- **Alert episodes:** grouped sequences of alert windows using the documented episode-gap rule.
-- **Synthetic response:** alert counts before and after controlled sensor perturbations.
-
-The final strategy table below uses the notebook's direct window-mask summary: a recorded event is counted as detected when at least one alert window starts within its recorded interval. Episode-based matching and early-warning analysis are complementary views and can produce different delay/coverage values because their matching rules differ. These definitions should not be mixed when reproducing or comparing tables.
-
-## Main Results
-
-The table below summarizes the latest strategy-level test-mask output available for the study.
-
-| Strategy | Recorded events detected | Alert windows | Test alert rate | Alerts outside recorded events | Outside-event alert rate | Mean detection delay (min) | Alert episodes | Episodes outside recorded events |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Global | 4/4 (100%) | 1,527 | 4.839% | 548 | 1.793% | 6.0 | 77 | 68 |
-| Known-state conditional | 3/4 (75%) | 1,194 | 3.784% | 775 | 2.536% | 215.7 | 366 | 361 |
-| K-Means k=2 conditional | 2/4 (50%) | 342 | 1.084% | 340 | 1.112% | 2,022.3 | 281 | 280 |
-| K-Means k=4 conditional | 2/4 (50%) | 312 | 0.989% | 311 | 1.018% | 184.7 | 251 | 250 |
-| GMM k=4 conditional | 4/4 (100%) | 1,849 | 5.859% | 901 | 2.948% | 41.8 | 323 | 315 |
-| Hybrid (1h state share) | 4/4 (100%) | 2,534 | 8.030% | 1,558 | 5.097% | 16.1 | 351 | 344 |
-| Hybrid (2h state share) | 4/4 (100%) | 2,499 | 7.919% | 1,532 | 5.012% | 29.9 | 351 | 344 |
-
-**How to read the results**
-
-- Global detection flagged all four recorded events and had 77 alert episodes in the current summary.
-- Known-state conditional detection produced fewer total alert windows than the global approach, but detected three of four events and had more alerts outside the recorded intervals.
-- K-Means conditional variants had lower alert volume, but each detected two of four events and had long mean delays in this event summary.
-- GMM k=4 flagged all four events, with more alert windows and outside-event alerts than the global approach.
-- Both hybrid variants flagged all four events but produced the largest alert volume and higher outside-event alert rates.
-- Consequently, **lower alert volume alone is not evidence of better anomaly detection**. Event coverage, delay, alert burden, and the uncertainty of the event labels must be considered together.
-
-> **Metric caution:** The “outside-event alert rate” is not a confirmed false-alarm rate. Windows outside the four recorded Air Leak intervals are used as a reference set, but they have not all been independently verified as normal. Also, episode-based matching and direct window-mask event coverage use different rules; the reported delay is tied to the direct strategy summary described above.
-
-## Synthetic and Counterfactual Experiments
-
-These experiments are separate from the real-event evaluation and should not be interpreted as physical fault simulations.
-
-### 1. Sensor perturbation: pseudo-Air-Leak
-
-A copy of the test matrix was modified by reducing `TP2_mean` by **0.5 original feature units** in six consecutive five-minute windows (30 minutes). The original test matrix was preserved and the fitted detectors and thresholds were reused.
-
-| Evaluation | Detector | Event windows | Alerts before | Alerts after | New alerts |
-|---|---|---:|---:|---:|---:|
-| Fixed-state sensor injection | MAD | 6 | 0 | 0 | 0 |
-| Fixed-state sensor injection | Robust Mahalanobis | 6 | 3 | 6 | 3 |
-| Fixed-state sensor injection | Isolation Forest | 6 | 0 | 0 | 0 |
-| Global sensor injection | MAD | 6 | 0 | 0 | 0 |
-| Global sensor injection | Robust Mahalanobis | 6 | 0 | 0 | 0 |
-| Global sensor injection | Isolation Forest | 6 | 6 | 6 | 0 |
-
-The global Isolation Forest result indicates that all six affected windows were already flagged in the baseline; it did not create new alerts for this injection. The fixed-state Robust Mahalanobis experiment produced three additional alerts. The result demonstrates detector-specific sensitivity under this chosen perturbation, not general detection performance for real Air Leaks.
-
-### 2. Injection-magnitude and duration sensitivity
-
-The notebook also evaluates pressure-drop magnitudes of **0.3, 0.5, and 0.7** original feature units and durations of **15, 30, and 45 minutes** on fresh copies of the baseline test matrix. These experiments reuse existing fitted detectors and training-calibrated thresholds; they do not refit models for each scenario.
-
-Exact sensitivity counts are available in the notebook's `magnitude_sensitivity` and `duration_sensitivity` tables. They should be regenerated from a clean run before being copied into a final thesis table.
-
-### 3. State-share counterfactual
-
-A separate control changes the higher-current-state indicator for six consecutive windows without changing raw sensor values. At thresholds of 0.60, 0.70, and 0.80, both 1-hour and 2-hour share rules produced six alerts from six counterfactual windows in the recorded experiment.
-
-This checks the logic of the state-share rule only. Because sensor values are unchanged, it is **not** evidence that a physical Air Leak was detected.
-
-## State Discovery and Agreement
-
-### Clustering
-
-- K-Means was explored for cluster counts from 2 to 6. K-Means k=2 had a reported silhouette score of 0.6885, but the resulting clusters were strongly imbalanced (approximately 96.01% versus 3.99%). K-Means k=4 was retained for sensitivity analysis, with a reported silhouette score of 0.4770.
-- GMM was examined using BIC, with a reported value near -123,476 at k=4 and decreasing BIC over the examined range. Seed-stability analysis reported ARI values of at least 0.93 for k=4–6.
-- Cluster IDs are arbitrary partitions and are not interpreted as physical fault labels.
-
-### Descriptive ARI with rule-defined states
-
-| Clustering strategy | Train ARI | Test ARI |
-|---|---:|---:|
-| K-Means k=2 | 0.1802 | 0.2177 |
-| K-Means k=4 | 0.3842 | 0.3098 |
-| GMM k=4 | 0.5471 | 0.5785 |
-
-ARI is included as a descriptive measure of agreement with the rule-based state labels. It is not the primary criterion for choosing a clustering method, and it does not measure Air Leak detection accuracy.
-
-## Runtime and Reproducibility
-
-The notebook includes scoring-runtime measurements for the three global detectors, repeated after a warm-up run, and an Isolation Forest sensitivity experiment using 100, 200, and 300 trees. Runtime depends on hardware, package versions, and workload; use the notebook outputs rather than assuming timing is portable across machines.
-
-The current audit reports that the original test matrix remained unchanged during the counterfactual and sensor-injection experiments. A **full clean-kernel, end-to-end notebook execution must still be completed in the environment where the raw dataset is available** before claiming full reproducibility.
+The goal is to understand trade-offs between alert volume and coverage of the four recorded Air Leak intervals. The event annotations are useful reference points, but they do not provide complete normal/anomalous labels for the full timeline.
 
 ## Repository Structure
+
+The repository is organized as follows:
 
 ```text
 metropt3-anomaly-detection-study/
@@ -260,9 +57,159 @@ metropt3-anomaly-detection-study/
 └── requirements.txt
 ```
 
-The exact filenames in the repository should be aligned with the files actually committed. Do not commit temporary notebook backups or machine-specific outputs.
+### Where the files go
 
-## How to Run
+| File or directory | Purpose |
+|---|---|
+| `notebooks/metropt3_anomaly_detection.ipynb` | Main analysis notebook, including exploratory analysis, preprocessing, detector experiments, plots, and final comparisons |
+| `data/raw/MetroPT3(AirCompressor).csv` | Raw MetroPT-3 CSV input expected by the notebook |
+| `data/processed/` | Optional location for derived datasets if the project later saves reproducible intermediate files |
+| `docs/research-proposal.md` | Research motivation, questions, and planned methodology |
+| `docs/phase-1-delivery-report.md` | Phase 1 findings and exploratory/data-quality work |
+| `docs/phase-2-delivery-report.md` | Phase 2 methodology and intermediate development record |
+| `docs/phase-3-delivery-report.md` | Phase 3 experiments, evaluation, and interpretation |
+| `.gitignore` | Rules for excluding virtual environments, caches, and large/local data files |
+| `requirements.txt` | Python package dependencies for running the notebook |
+
+The notebook defines its input path as `../data/raw/MetroPT3(AirCompressor).csv`. Therefore, run it from the `notebooks/` directory context in Jupyter, or preserve the relative directory layout above. The raw CSV is not included in this repository by default; download it separately from UCI.
+
+## Dataset
+
+**Source:** [UCI Machine Learning Repository — MetroPT-3 Dataset](https://archive.ics.uci.edu/dataset/791/metropt+3+dataset)
+
+The notebook's initial inspection reports **1,516,948 rows and 17 columns** in the local CSV. It examines timestamp integrity, duplicate records, missing values, numeric sensor distributions, binary operational variables, sampling intervals, and long temporal gaps. The median timestamp interval is approximately 10 seconds, although sampling is irregular and longer gaps occur.
+
+Four documented Air Leak intervals are used for event-level reference:
+
+| Event | Start | End |
+|---|---|---|
+| Air Leak 1 | 2020-04-18 00:00 | 2020-04-18 23:59:59 |
+| Air Leak 2 | 2020-05-29 23:30 | 2020-05-30 06:00 |
+| Air Leak 3 | 2020-06-05 10:00 | 2020-06-07 14:30 |
+| Air Leak 4 | 2020-07-15 14:30 | 2020-07-15 19:00 |
+
+These intervals are not a complete ground-truth annotation of all observations.
+
+## Notebook Workflow
+
+The notebook is the source of truth for the implemented analysis. Its main stages are:
+
+1. **Initial data inspection:** schema, data types, missing values, duplicates, numeric distributions, binary variables, and timestamp ordering.
+2. **Temporal exploration:** sampling intervals and gaps, pressure behavior, extreme `DV_pressure` values, and their temporal context.
+3. **Failure-window investigation:** compare sensor behavior within the four recorded Air Leak intervals without treating every extreme value as a confirmed fault.
+4. **Window construction and preprocessing:** split recording segments at gaps greater than 60 seconds, aggregate into five-minute windows, and retain windows with at least 25 raw observations.
+5. **Feature and operating-state analysis:** build window-level sensor summaries and compare rule-defined states with states discovered by clustering.
+6. **Detector experiments:** fit and compare statistical and machine-learning anomaly detectors.
+7. **Strategy evaluation:** compare global, known-state conditional, and `GMM_k5` conditional masks on the same chronological test partition.
+8. **Supplementary experiments:** evaluate a 24-hour low-load monitor and inject controlled pressure drops into copies of the test matrix.
+9. **Final interpretation:** report event coverage and alert burden while documenting what the available labels can and cannot establish.
+
+## Preprocessing and Features
+
+The final detector comparison uses a chronological split with boundary **2020-04-18 00:00:00**:
+
+| Item | Final notebook setting |
+|---|---:|
+| Window length | 5 minutes |
+| Minimum raw observations per retained window | 25 |
+| Recording-gap segmentation threshold | 60 seconds |
+| Training windows | 18,575 |
+| Test windows | 31,556 |
+| Total usable windows | 50,131 |
+| Primary score threshold | 99.5th percentile of training scores |
+| Minimum support for a conditional state model | 200 training windows; otherwise use the detector's global fallback |
+
+The six primary continuous window-level mean features are:
+
+- `TP2_mean`
+- `TP3_mean`
+- `H1_mean`
+- `DV_pressure_mean`
+- `Oil_temperature_mean`
+- `Motor_current_mean`
+
+`Reservoirs` is excluded from the primary detector feature set because it is almost perfectly correlated with `TP3` in the notebook's analysis. Operating-state labels, cluster assignments, and event annotations are not used as detector input features.
+
+Scaling and detector calibration are fit using training data only. The chronological test partition is reserved for evaluation. The test feature matrix is also checked after synthetic experiments to verify that the original matrix remains unchanged.
+
+## Detection Methods and Strategies
+
+### Detectors
+
+| Detector | Summary |
+|---|---|
+| **MAD** | Feature-wise robust deviation based on medians and median absolute deviations, combined into a window-level score |
+| **Robust Mahalanobis** | Multivariate distance based on a robust covariance estimate (`MinCovDet`) |
+| **Isolation Forest** | Tree-based isolation detector; scores are oriented so larger values indicate more anomalous observations |
+| **Local Outlier Factor (LOF)** | Local-density anomaly detector evaluated alongside the other detectors in the final strategy comparison |
+
+The main threshold is calibrated at the **99.5th percentile of training scores**. This is a calibration target, not a guarantee that the test alert rate will be 0.5%; distribution shift and conditional scoring can change test alert rates.
+
+### Strategies
+
+- **Global:** use one detector fitted and calibrated on the training reference set.
+- **Known-state conditional:** use rule-defined operating states based on the window-level `COMP_mean` value.
+- **`GMM_k5` conditional:** use states assigned by the selected five-component Gaussian Mixture Model.
+- **Hybrid monitor:** combine a conditional detector's alerts with a trailing 24-hour low-load-run monitor. This is supplementary and did not add test alerts in the final run.
+
+Earlier exploratory sections also investigate clustering configurations and intermediate strategies. The final detector-by-detector table below is from the notebook's final comparison section and uses `GMM_k5` as the selected discovered-state configuration.
+
+## Evaluation Protocol
+
+The notebook reports:
+
+- **Alert windows and test alert rate:** the number and fraction of test windows flagged.
+- **Recorded-event coverage:** the number of the four documented Air Leak intervals overlapped by at least one alert window.
+- **Alerts outside recorded events:** alerts outside the four intervals. This is a reference-based measure, **not a verified false-positive rate**, because the rest of the timeline is not comprehensively labelled normal.
+- **Event lead-time context:** alerts are examined in the 24 hours before and during each event. The current calculation can include alerts during an event, so it must not be described as pure early-warning time.
+- **Synthetic response:** score changes and threshold crossings after controlled pressure-drop perturbations.
+
+## Final Results
+
+The following values are taken from the notebook's **Final Results and Interpretation** table. All strategies use the same test set of 31,556 windows.
+
+| Detector | Strategy | Alert windows | Test alert rate | Recorded events detected |
+|---|---|---:|---:|---:|
+| MAD | Global | 1,377 | 4.3637% | 3/4 |
+| MAD | Known-state conditional | 186 | 0.5894% | 1/4 |
+| MAD | `GMM_k5` conditional | 1,569 | 4.9721% | 4/4 |
+| Robust Mahalanobis | Global | 1,377 | 4.3637% | 3/4 |
+| Robust Mahalanobis | Known-state conditional | 187 | 0.5926% | 2/4 |
+| Robust Mahalanobis | `GMM_k5` conditional | 319 | 1.0109% | 3/4 |
+| Isolation Forest | Global | 1,510 | 4.7851% | 4/4 |
+| Isolation Forest | Known-state conditional | 405 | 1.2834% | 2/4 |
+| Isolation Forest | `GMM_k5` conditional | 622 | 1.9711% | 3/4 |
+| LOF | Global | 1,536 | 4.8675% | 4/4 |
+| LOF | Known-state conditional | 1,314 | 4.1640% | 4/4 |
+| LOF | `GMM_k5` conditional | 1,350 | 4.2781% | 4/4 |
+
+### Interpretation
+
+- **MAD:** `GMM_k5` detected all four recorded events but raised more alerts than the global strategy. Known-state conditioning greatly reduced alert volume, but detected only one event.
+- **Robust Mahalanobis:** `GMM_k5` detected three events—the same number as the global model—while reducing alert windows from 1,377 to 319. This is the clearest reduction in alert volume without reducing event coverage relative to the global baseline in this comparison.
+- **Isolation Forest:** `GMM_k5` reduced alert windows from 1,510 to 622, while coverage decreased from four events to three. Known-state conditioning reduced alerts further but detected only two events.
+- **LOF:** all three strategies detected all four recorded events. Known-state conditioning produced 1,314 alerts compared with 1,536 for global detection, while `GMM_k5` produced 1,350.
+
+There is no universally best strategy across all detectors. Lower alert volume is not automatically better if it comes with missed recorded events.
+
+### 24-hour low-load hybrid monitor
+
+The notebook's final monitor uses the longest continuous low-load run within each trailing 24-hour window. Its raw training-derived threshold was 35 minutes, with a tie-adjusted operational threshold of 30 minutes. However, its training alert rate was **21.1448%**, not the intended 0.5%, and it produced **zero test alerts**. As a result, hybrid test masks were identical to their corresponding conditional masks. The current experiment does not demonstrate incremental benefit from the hybrid monitor; its threshold calibration needs further work.
+
+## Synthetic Pressure-Drop Experiment
+
+The final synthetic experiment uses five fixed random seeds, six consecutive five-minute windows per trial, and a `TP2_mean` reduction of **0.5 original feature units**. Selected windows were not flagged by any global detector before injection and did not overlap the recorded Air Leak intervals. The original test matrix is preserved, and fitted models and thresholds are reused.
+
+| Detector | Mean score change | Injected-window scores increased | New alerts on injected windows |
+|---|---:|---:|---:|
+| Isolation Forest | 0.00595 | 100% | 0 |
+| LOF | 0.37006 | 100% | 0 |
+| MAD | 9.48879 | 100% | 0 |
+| Robust Mahalanobis | 0.87235 | 83.33% | 0 |
+
+Although scores changed, **none of the detectors generated a new alert on the injected windows**. This experiment therefore does not demonstrate successful detection of the tested synthetic pressure drop. It is a sensitivity check for one specific perturbation, not a physical simulation of an Air Leak or proof of general fault-detection performance.
+
+## Reproducibility and How to Run
 
 ### 1. Clone the repository
 
@@ -291,40 +238,59 @@ source .venv/bin/activate
 
 ### 3. Install dependencies
 
+If `requirements.txt` is present and up to date:
+
 ```bash
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-### 4. Obtain the dataset
+The notebook imports Python packages including NumPy, pandas, Matplotlib, Seaborn, SciPy, scikit-learn, and IPython/Jupyter. Keep `requirements.txt` aligned with the package versions used for the final clean run.
 
-Download MetroPT-3 from the [UCI repository](https://archive.ics.uci.edu/dataset/791/metropt+3+dataset) and place the raw CSV at the path expected by the notebook. Keep large raw data files out of Git unless repository policy explicitly allows them.
+### 4. Download the raw dataset
 
-### 5. Run the notebook
+Download MetroPT-3 from the [UCI dataset page](https://archive.ics.uci.edu/dataset/791/metropt+3+dataset) and place the CSV at:
+
+```text
+data/raw/MetroPT3(AirCompressor).csv
+```
+
+Do not commit the raw data if it is too large or its redistribution is not intended. The notebook expects the relative path `../data/raw/MetroPT3(AirCompressor).csv`.
+
+### 5. Launch Jupyter and run the notebook
+
+From the repository root:
 
 ```bash
 jupyter notebook
 ```
 
-Open the notebook under `notebooks/` and run all cells from a fresh kernel, in order. The raw-data path and required package versions must match the actual repository setup. The end-to-end clean-kernel run is part of the final reproducibility audit.
+Open `notebooks/metropt3_anomaly_detection.ipynb` and run the cells in order using a fresh kernel. Ensure the dataset path resolves correctly. Review any errors and regenerate the result tables before publishing results.
+
+### Final reproducibility checklist
+
+- [ ] Confirm the raw CSV is present at the expected path.
+- [ ] Confirm the installed package versions and update `requirements.txt` if needed.
+- [ ] Restart the kernel and run every cell in order.
+- [ ] Confirm the final split contains 18,575 training windows and 31,556 test windows.
+- [ ] Confirm final result tables match the README and Phase 3 report.
+- [ ] Recheck the synthetic experiment's assertion that the original test matrix remains unchanged.
+- [ ] Do not describe outside-event alerts as confirmed false positives.
+- [ ] Do not describe the current hybrid monitor as validated; its training alert rate missed its intended calibration target.
 
 ## Limitations
 
-1. **Small number of recorded events:** only four documented Air Leak intervals are used for event-level evaluation.
-2. **Incomplete negative ground truth:** test windows outside recorded events are not independently verified as normal; outside-event alert rates are reference-based.
-3. **Synthetic perturbations:** a numerical pressure drop does not reproduce the physics of an Air Leak, and a state-indicator counterfactual does not modify sensor readings.
-4. **Operating-state shift:** train/test state proportions differ, which can affect conditional detector behavior and test-set alert burden.
-5. **Clustering interpretation:** unsupervised clusters do not inherently correspond to physical operating states or faults.
-6. **Metric definitions:** direct window-mask coverage and episode-based matching/early-warning metrics may differ. Each result must be interpreted with its documented definition.
-7. **Reproducibility:** final claims should be frozen only after a successful clean-kernel run and alignment of notebook outputs, README tables, and technical reports.
-8. **Deployment readiness:** the study is an offline research comparison, not a validated real-time safety or maintenance system.
+1. **Only four recorded events:** event-level conclusions are based on four documented Air Leak intervals.
+2. **Incomplete normal labels:** windows outside those intervals are not comprehensively confirmed normal; outside-event alert rates are not verified false-positive rates.
+3. **Operating-state distribution shift:** train and test state proportions differ, which can affect conditional detector behavior and alert burden.
+4. **Synthetic injection realism:** changing `TP2_mean` is a controlled perturbation, not a physical simulation of an Air Leak. In the final experiment, no new alerts were produced on the injected windows.
+5. **Hybrid monitor calibration:** the monitor's training alert rate was 21.1448%, substantially above the intended 0.5%, and it produced no test alerts.
+6. **Lead-time interpretation:** the event lead-time window includes alerts during events, so it is not equivalent to strictly pre-event warning time.
+7. **Reproducibility:** the notebook should be executed end-to-end from a clean kernel before final publication.
+8. **Deployment readiness:** this is an offline research study, not a validated real-time maintenance or safety system.
 
 ## References
 
 1. UCI Machine Learning Repository. [MetroPT-3 Dataset](https://archive.ics.uci.edu/dataset/791/metropt+3+dataset).
-2. The MetroPT dataset for predictive maintenance. *Scientific Data*. [https://doi.org/10.1038/s41597-022-01877-3](https://doi.org/10.1038/s41597-022-01877-3).
-3. Scikit-learn documentation. [https://scikit-learn.org/stable/](https://scikit-learn.org/stable/).
-
----
-
-**Project milestone:** Phases 1 and 2 are complete. Phase 3 detector experiments and strategy comparisons have been implemented, with final clean-kernel reproducibility and repository/documentation alignment remaining before final delivery.
+2. *The MetroPT dataset for predictive maintenance*. **Scientific Data**. [https://doi.org/10.1038/s41597-022-01877-3](https://doi.org/10.1038/s41597-022-01877-3).
+3. Scikit-learn documentation: [https://scikit-learn.org/stable/](https://scikit-learn.org/stable/).

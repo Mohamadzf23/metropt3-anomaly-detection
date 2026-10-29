@@ -1,189 +1,129 @@
-# Phase 3 Delivery Report — Conditional Unsupervised Anomaly Detection
+# Phase 3 Delivery Report — Final Notebook Results and Audit Notes
 
-**Project:** MetroPT-3 Unsupervised Anomaly Detection  
-**Evidence basis:** saved source cells and outputs in `metropt3_anomaly_detection(20261028-231014).ipynb`  
-**Status:** detector and strategy comparisons are documented from the saved outputs. A clean-kernel end-to-end reproducibility audit remains pending; several earlier notebook cells contain stale or inconsistent outputs and should be reconciled before final thesis submission.
+**Project:** MetroPT-3 Operating-State-Conditional Unsupervised Anomaly Detection  
+**Evidence basis:** final analysis section and saved outputs in `metropt3_anomaly_detection.ipynb`  
+**Status:** final results documented from saved notebook outputs; clean-kernel end-to-end reproducibility audit remains pending.
 
----
+## 1. Objective
 
-## 1. Research question
+Phase 3 compares global anomaly detection with detection conditioned on rule-defined and clustering-discovered operating states. The final analysis evaluates four detector families—MAD Robust Z-Score, Robust Mahalanobis, Isolation Forest, and LOF—on the same chronological test split.
 
-The phase evaluates whether conditioning unsupervised anomaly detection on compressor operating state reduces alert burden compared with a global detector, and how known-state rules compare with states discovered through clustering. It also evaluates whether combining conditional alerts with rolling operating-state-share monitoring changes recorded-event coverage and alert burden.
+The final selected clustering-based conditional configuration is `GMM_k5`, selected using the notebook's documented training-only stability/BIC procedure. Earlier sections contain results for other cluster counts and should be treated as intermediate experiments, not as the selected final configuration.
 
-The tested algorithms are:
+## 2. Evaluation data and protocol
 
-- Robust Z-score based on Median Absolute Deviation (MAD)
-- Robust Mahalanobis distance using Minimum Covariance Determinant (MCD)
-- Isolation Forest
+The final analysis reports:
 
-LOF is mentioned in the planned framework but is not represented in the final strategy comparison outputs summarized here; it must not be claimed as an evaluated method unless a complete result table is produced.
+| Item | Value |
+|---|---:|
+| Training windows | 18,575 |
+| Test windows | 31,556 |
+| Total usable windows | 50,131 |
+| Split boundary | `2020-04-18 00:00:00` |
+| Main threshold | 99.5th percentile of training scores |
+| Recorded Air Leak intervals | 4 |
 
-## 2. Evaluation design
+The principal detector matrix contains `TP2_mean`, `TP3_mean`, `H1_mean`, `DV_pressure_mean`, `Oil_temperature_mean`, and `Motor_current_mean`. Event labels and operating-state metadata are not detector features.
 
-### 2.1 Data and features
+The three primary strategies are Global, Known-state conditional (`COMP_mean` off/on/transition), and `GMM_k5` conditional. Hybrid variants combine a conditional mask with the 24-hour longest-continuous-low-load-run monitor.
 
-The final strategy table evaluates the same **31,556 test windows**. The model input is the six continuous five-minute mean features: `TP2_mean`, `TP3_mean`, `H1_mean`, `DV_pressure_mean`, `Oil_temperature_mean`, and `Motor_current_mean`. Event labels and state metadata are not detector features.
+## 3. Final strategy comparison
 
-The chronological boundary is `2020-04-18 00:00:00`; training contains 18,575 windows. Scaling and anomaly-score thresholds are intended to be estimated using training data only and then held fixed during test evaluation.
+Values below are from the final markdown table in the notebook's last analysis section. Alert counts and rates use the same 31,556-window test denominator.
 
-### 2.2 Strategies
-
-1. **Global:** one detector fitted to the training population.
-2. **Known-state conditional:** state-specific detectors for the three-state `COMP_mean` rule (`COMP_mean = 0`, `COMP_mean = 1`, or transitional).
-3. **Discovered-state conditional:** state-specific detectors for K-Means k=2, K-Means k=4, or GMM k=4 labels.
-4. **Hybrid:** the known-state conditional alert mask combined with a rolling GMM higher-current-state-share rule over one-hour or two-hour windows.
-
-### 2.3 Recorded events and metrics
-
-Four recorded Air Leak intervals are used for event-level evaluation. The saved final table counts an event as detected when at least one valid alert episode matches the event under the notebook's matching procedure. Detection delay and pre-event lead time are reported separately. The number of alert windows and alert episodes describes alert burden.
-
-**Important terminology:** windows outside documented event intervals are reported as *outside-event alerts*, not confirmed false positives. The dataset does not independently establish that every window outside the four intervals is normal. Therefore, the outside-event alert rate is a proxy for alert burden, not a verified false-positive rate.
-
-## 3. Main strategy comparison
-
-The following values are from the final strategy-level table in the saved notebook output (31,556 test windows for every strategy).
-
-| Strategy | Alert windows | Alert rate | Events detected | Event coverage | Mean detection delay (min) | Mean lead time (min) | Alert episodes | Episodes outside events |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Global | 1,527 | 4.839% | 4/4 | 100% | 6.0 | 21.917 | 77 | 68 |
-| Known-state conditional | 1,194 | 3.784% | 3/4 | 75% | 215.694 | 17.567 | 366 | 361 |
-| Discovered-state conditional (K-Means k=2) | 342 | 1.084% | 2/4 | 50% | 2,022.317 | 17.567 | 281 | 280 |
-| Discovered-state conditional (K-Means k=4) | 312 | 0.989% | 2/4 | 50% | 184.650 | 17.567 | 251 | 250 |
-| Discovered-state conditional (GMM k=4) | 1,849 | 5.859% | 4/4 | 100% | 41.767 | 42.567 | 323 | 315 |
-| Hybrid (1h state share) | 2,534 | 8.030% | 4/4 | 100% | 16.125 | 17.567 | 351 | 344 |
-| Hybrid (2h state share) | 2,499 | 7.919% | 4/4 | 100% | 29.875 | 17.567 | 351 | 344 |
+| Detector | Strategy | Alert windows | Alert rate | Recorded events detected |
+|---|---|---:|---:|---:|
+| MAD | Global | 1,377 | 4.3637% | 3/4 |
+| MAD | Known-state conditional | 186 | 0.5894% | 1/4 |
+| MAD | GMM_k5 conditional | 1,569 | 4.9721% | 4/4 |
+| Robust Mahalanobis | Global | 1,377 | 4.3637% | 3/4 |
+| Robust Mahalanobis | Known-state conditional | 187 | 0.5926% | 2/4 |
+| Robust Mahalanobis | GMM_k5 conditional | 319 | 1.0109% | 3/4 |
+| Isolation Forest | Global | 1,510 | 4.7851% | 4/4 |
+| Isolation Forest | Known-state conditional | 405 | 1.2834% | 2/4 |
+| Isolation Forest | GMM_k5 conditional | 622 | 1.9711% | 3/4 |
+| LOF | Global | 1,536 | 4.8675% | 4/4 |
+| LOF | Known-state conditional | 1,314 | 4.1640% | 4/4 |
+| LOF | GMM_k5 conditional | 1,350 | 4.2781% | 4/4 |
 
 ### Interpretation
 
-- Global detection identifies all four recorded events and has 77 alert episodes. Its event coverage is high in this dataset, with lower episode count than the conditional and hybrid approaches.
-- Known-state conditional detection produces fewer alert windows than Global (1,194 versus 1,527) but detects three rather than four recorded events and has a much larger mean detection delay. This is a trade-off, not an unqualified improvement.
-- K-Means conditional strategies produce the fewest alert windows in this comparison, but detect only two of four events. Lower alert counts alone do not establish better detection.
-- GMM k=4 detects all four recorded events, but has more alert windows than Global (1,849 versus 1,527) and a higher alert rate (5.859% versus 4.839%). It does not support a claim that discovered-state conditioning always reduces alert burden.
-- Both Hybrid variants detect all four events but have the highest alert-window counts and alert rates in the table. Their extra coverage comes with more outside-event alerts and episodes.
-- The reported mean delay and lead-time columns summarize different event conditions and should not be treated as interchangeable. The four-event sample is small, so these averages are sensitive to individual events.
+- No strategy dominates across every detector.
+- Known-state conditioning reduces alert volume for all four detector families, but lowers recorded-event coverage for MAD, Robust Mahalanobis, and Isolation Forest.
+- GMM_k5 conditioning reduces Robust Mahalanobis alert windows from 1,377 to 319 while matching global coverage at three of four events.
+- GMM_k5 reduces Isolation Forest alert windows from 1,510 to 622 but coverage decreases from four events to three.
+- GMM_k5 increases MAD alerts compared with Global while increasing event coverage from three to four.
+- LOF detects all four recorded events under all three primary strategies; known-state conditioning reduces alerts from 1,536 to 1,314.
 
-## 4. Detector-level alert counts by strategy
+Event-level percentages must be interpreted cautiously because only four recorded events are available.
 
-The final detector breakdown reports these test-alert counts and rates:
+## 4. Detector threshold audit
 
-| Strategy | Detector | Test alerts | Test alert rate |
-|---|---|---:|---:|
-| Global | MAD | 51 | 0.162% |
-| Global | Robust Mahalanobis | 40 | 0.127% |
-| Global | Isolation Forest | 1,510 | 4.785% |
-| Known-state conditional | MAD | 173 | 0.548% |
-| Known-state conditional | Robust Mahalanobis | 917 | 2.906% |
-| Known-state conditional | Isolation Forest | 349 | 1.106% |
-| K-Means k=2 conditional | MAD | 165 | 0.523% |
-| K-Means k=2 conditional | Robust Mahalanobis | 180 | 0.570% |
-| K-Means k=2 conditional | Isolation Forest | 203 | 0.643% |
-| K-Means k=4 conditional | MAD | 123 | 0.390% |
-| K-Means k=4 conditional | Robust Mahalanobis | 154 | 0.488% |
-| K-Means k=4 conditional | Isolation Forest | 172 | 0.545% |
-| GMM k=4 conditional | MAD | 1,518 | 4.811% |
-| GMM k=4 conditional | Robust Mahalanobis | 1,507 | 4.776% |
-| GMM k=4 conditional | Isolation Forest | 445 | 1.410% |
+The final code-cell output reports 18,575 training scores and 31,556 test scores for each global detector. Thresholds are based on the 99.5th training-score percentile. The saved global detector audit reports:
 
-These are detector-level counts. They should not be added across detectors to infer unique windows, because the same window can be flagged by more than one detector. Strategy-level counts are based on the notebook's strategy-level combined masks.
+| Detector | Threshold | Training alert rate | Test alerts | Test alert rate |
+|---|---:|---:|---:|---:|
+| Isolation Forest | 0.691078 | 0.500673% | 1,510 | 4.785144% |
+| LOF | 3.944207 | 0.500673% | 1,536 | 4.867537% |
+| MAD | 441.719845 | 0.500673% | 1,377 | 4.363671% |
+| Robust Mahalanobis | 251,412.404604 | 0.500673% | 1,377 | 4.363671% |
 
-## 5. Known-state versus discovered-state analysis
+The identical alert counts for MAD and Robust Mahalanobis in the saved global audit are noteworthy and should be checked during the clean-kernel rerun. Equal counts alone do not prove a bug, but the underlying score arrays, masks, and threshold application should be verified.
 
-### 5.1 State distribution
+## 5. Synthetic pressure-drop experiment
 
-The final state-size table reports the following train/test distributions:
+The final notebook runs five fixed-seed trials. Each trial modifies `TP2_mean` by −0.5 original feature units for six consecutive five-minute windows. The selected windows were not flagged by any global detector before injection and did not overlap the recorded Air Leak intervals. Existing models and training-derived thresholds are reused.
 
-| Representation | Train state counts | Test state counts |
-|---|---|---|
-| Known-state | 691 / 12,950 / 4,934 | 2,266 / 17,885 / 11,405 |
-| K-Means k=2 | 17,834 / 741 | 29,295 / 2,261 |
-| K-Means k=4 | 10,239 / 4,690 / 679 / 2,967 | 12,138 / 10,597 / 1,493 / 7,328 |
-| GMM k=4 | 8,651 / 4,843 / 4,413 / 668 | 9,119 / 10,679 / 9,633 / 2,125 |
+| Detector | Trials | Mean score change | Mean percentage of injected scores increased | Mean new alerts |
+|---|---:|---:|---:|---:|
+| Isolation Forest | 5 | 0.00595 | 100.00% | 0 |
+| LOF | 5 | 0.37006 | 100.00% | 0 |
+| MAD | 5 | 9.48879 | 100.00% | 0 |
+| Robust Mahalanobis | 5 | 0.87235 | 83.33% | 0 |
 
-The labels are model-specific. A cluster index is not a shared semantic label across different clustering algorithms.
+The original test matrix is reported unchanged. Scores change, but no new alerts occur on injected windows at the current thresholds. This experiment therefore does not demonstrate successful detection of the synthetic pressure drop.
 
-### 5.2 Train/test distribution shift
+## 6. Operating-state monitor and hybrid strategies
 
-| Representation | Total variation distance | Largest state-share change |
-|---|---:|---:|
-| GMM k=4 | 17.68 percentage points | 17.68 pp |
-| K-Means k=4 | 16.66 pp | 16.66 pp |
-| Known-state | 13.04 pp | 13.04 pp |
-| K-Means k=2 | 3.18 pp | 3.18 pp |
+The final monitor uses the longest continuous low-load run within a trailing 24-hour window. The saved output reports:
 
-K-Means k=2 has the smallest measured distribution shift, but its training distribution is highly imbalanced (96.01% in one cluster). The state-distribution metric is descriptive and is not sufficient to choose a model on its own.
+- Raw training-derived threshold: 35 minutes.
+- Tie-adjusted operational threshold: 30 minutes.
+- Training alert rate: 21.1448%.
+- Valid test windows: 4,543.
+- Test alert windows: 0.
 
-### 5.3 Descriptive agreement with rule-based states (ARI)
+The resulting training alert rate does not meet the intended 0.5% rate. Because the monitor generates no test alerts, the hybrid masks equal their corresponding conditional masks in the saved test output. The current results do not demonstrate an incremental benefit from the hybrid component. The threshold/tie-adjustment procedure should be corrected or its target redefined and then validated on a clean run.
 
-| Clustering model | Train ARI | Test ARI |
-|---|---:|---:|
-| K-Means k=2 | 0.1802 | 0.2177 |
-| K-Means k=4 | 0.3842 | 0.3098 |
-| GMM k=4 | 0.5471 | 0.5785 |
+## 7. Event evaluation and terminology
 
-ARI is reported as descriptive agreement with rule-based states, not as anomaly-detection accuracy or proof that clusters correspond to physical operating states.
+The final event-level output counts a recorded event when at least one alert window overlaps the interval. Four recorded Air Leak intervals are used.
 
-### 5.4 Conditional-model score-count validation
+Alerts outside recorded intervals are not verified false positives because the rest of the test timeline is not comprehensively labelled as normal. They should be described as **outside-event alerts** or **outside-event alert burden**.
 
-The final validation table contains 12 GMM state-detector combinations, 12 K-Means k=4 combinations, 6 K-Means k=2 combinations, 9 known-state combinations, and 3 global detectors. The saved validation output reports zero train-score-count mismatches and zero test-score-count mismatches for these combinations. This establishes array-count alignment in that output; it does not establish statistical adequacy or reliable generalization for small states.
+The final code calculates the first alert within a 24-hour window before or during each event. Consequently, its `lead_time_minutes_positive_before_event` field can be negative when the first alert occurs after event onset. Its median must not be presented as pure early-warning lead time without a separate pre-event-only calculation.
 
-## 6. Operating-state-share monitoring and Hybrid strategy
+## 8. Notebook consistency and code-review findings
 
-The rolling share monitors use GMM-derived higher-current-state indicators over one-hour and two-hour windows. The saved diagnostic output uses the 99.5th percentile of training shares and reports a threshold of **1.0** for both durations. With a strict `share > threshold` rule, no test windows are flagged because the share is bounded by 1.0. The Hybrid strategy table therefore needs to be interpreted using the exact alert rule and mask construction in the final pipeline; the separate diagnostic output alone is not evidence that a standalone share monitor generated alerts.
+The following items should be addressed before thesis submission or a reproducibility claim:
 
-A separate counterfactual experiment changes state metadata in a copy of six control windows, not raw sensor values. At share thresholds 0.6, 0.7, and 0.8, all six counterfactual windows are flagged for both durations, compared with zero original alerts. This verifies the behavior of the share rule under that constructed state-distribution change. It is a rule-behavior test, not a physical Air Leak simulation.
-
-## 7. Synthetic sensor-injection experiment
-
-A separate copy of the test matrix was used to reduce `TP2_mean` by **0.5 original feature units** across six consecutive five-minute windows (30 minutes). The original test matrix was preserved.
-
-| Evaluation | Detector | Alerts before | Alerts after | New alerts in injected windows |
-|---|---|---:|---:|---:|
-| Fixed-state sensor injection | MAD | 0 | 0 | 0 |
-| Fixed-state sensor injection | Robust Mahalanobis | 3 | 6 | 3 |
-| Fixed-state sensor injection | Isolation Forest | 0 | 0 | 0 |
-| Global sensor injection | MAD | 0 | 0 | 0 |
-| Global sensor injection | Robust Mahalanobis | 0 | 0 | 0 |
-| Global sensor injection | Isolation Forest | 6 | 6 | 0 |
-
-The experiment shows that response depends on detector and conditioning strategy. Robust Mahalanobis produced three new alerts in the fixed-state setup, while the other fixed-state detectors did not. The global Isolation Forest already flagged all six windows before injection, so the injection did not create new alerts there. These results do not establish general real-fault sensitivity; the injection modifies one feature in a controlled copy and does not reproduce all physical fault mechanisms.
-
-The notebook also explores injection magnitude and duration sensitivity, but the reported summary above should be used only for the explicitly specified 0.5-unit, 30-minute case. Any additional sensitivity claim should be tied to the corresponding executed output table.
-
-## 8. Computational cost and parameter sensitivity
-
-The notebook contains a five-repeat inference-timing experiment and an Isolation Forest `n_estimators` sensitivity experiment (100, 200, and 300 estimators). Timing results depend on the execution environment. Training time is not populated consistently for every strategy/model object, so the current output does not support a complete apples-to-apples comparison of end-to-end fitting cost across all strategies. Runtime claims should be restricted to the measured inference runs and the saved parameter-sensitivity table, not generalized beyond that environment.
+1. **Historical versus final configurations:** the notebook contains earlier comparisons using K-Means k=2/k=4 and GMM k=4, while the final section selects GMM_k5. Label earlier outputs as exploratory/intermediate and use final-section values in the README and final report.
+2. **Hybrid threshold calibration:** saved output is inconsistent with the intended 0.5% training alert target and generates zero test alerts.
+3. **Lead-time definition:** the current lead-time diagnostic includes alerts during events and can produce negative values.
+4. **Split-boundary history:** earlier notebook sections describe a boundary-crossing window inconsistently with the canonical 18,575/31,556 split. Reconcile and rerun.
+5. **Global count parity:** MAD and Robust Mahalanobis have identical global test alert counts and training alert rates. Verify their masks and scores rather than assuming they should differ.
+6. **Execution state:** the notebook has saved outputs and sequential execution counts with one gap in the count sequence. No saved error outputs were found in the inspected notebook, but that does not establish a successful clean-kernel rerun.
+7. **Older Markdown:** some cells describe older methods, state definitions, metrics, and planned procedures. They should be labelled as historical or rewritten so that the final analysis is unambiguous.
+8. **Reproducible environment:** the notebook references a relative raw-data path and no tested lockfile was supplied in the reviewed files. Record package versions and the working-directory/data-path requirements.
 
 ## 9. Limitations
 
-1. **Only four recorded Air Leak events.** Event coverage percentages and average timing can change substantially with one event.
-2. **Incomplete normal labels.** Outside-event alerts are not verified false positives; the absence of a recorded event does not prove normal operation.
-3. **State distribution changes.** The known-state, K-Means k=4, and GMM k=4 distributions shift between train and test. Conditional thresholds may be affected by state-specific sample size and distribution change.
-4. **Rare states.** Some discovered states have relatively few training windows, which can make state-specific estimates unstable.
-5. **State definition differs by phase.** Phase 2 includes an exploratory four-state profile, while the final Phase 3 pipeline uses a three-state `COMP_mean` rule. These definitions must be named explicitly in the report.
-6. **Synthetic experiments are limited.** The sensor injection changes one pressure feature; the state-share counterfactual changes metadata only.
-7. **Notebook output consistency.** Some intermediate cells retain older outputs or report different window/event summaries than the final strategy comparison. The final table at the end of the notebook should be the source of truth only after the notebook is restarted and run from top to bottom.
-8. **Reproducibility audit is not complete.** The notebook's Phase 3.7 section still presents the clean-kernel audit as a checklist. It must not be described as passed until actually executed successfully from a fresh kernel with the dataset available.
+- Four recorded events provide a small event-level sample.
+- Non-event windows are not comprehensively labelled normal.
+- Synthetic feature perturbation does not simulate physical fault mechanisms.
+- The hybrid monitor does not produce test alerts in the saved final output.
+- Saved outputs must be confirmed by a clean-kernel run before claiming full reproducibility.
 
-## 10. Answer to the research question
+## 10. Phase 3 conclusion
 
-The saved final comparison does **not** support a universal claim that conditioning reduces false alarms while preserving event detection.
-
-- Known-state conditioning reduces alert windows relative to Global (1,194 vs. 1,527) but detects three rather than four recorded events and has a longer mean detection delay.
-- K-Means conditional strategies reduce alert burden substantially but detect only two of the four events in the final strategy table.
-- GMM k=4 and both Hybrid strategies detect all four events, but their alert-window counts and rates exceed the Global strategy.
-- The state-distribution and ARI results show that different clusterings represent operating conditions differently; neither measure alone establishes which strategy is best for anomaly detection.
-
-The defensible conclusion is a trade-off between event coverage, alert burden, timing, and state representation. The small number of events and lack of fully verified normal labels limit claims about true false-positive reduction and generalization.
-
-## 11. Finalization items before delivery
-
-The following are still required before calling the project fully reproducible:
-
-1. Restart the kernel and run the entire current notebook from the first cell to the last with the raw MetroPT-3 CSV available.
-2. Reconcile the boundary-crossing-window diagnostic with the canonical split counts.
-3. Reconcile the rolling state-share threshold (`1.0`, strict `>` yields zero standalone alerts) with the Hybrid masks and ensure the final rule is documented consistently.
-4. Verify that final event matching, detection-delay, lead-time, and outside-event episode tables are generated by the same final execution and use consistent definitions.
-5. Align the Phase 2/Phase 3 Markdown text and final report tables with the final execution; remove or label stale outputs.
-6. Update README and dependency documentation, remove only confirmed temporary files, inspect Git diff, and commit the verified final artifacts.
-
-Until these items are complete, the numerical comparisons in this report are a faithful summary of the saved final notebook outputs, not a claim that a clean-kernel reproduction has already passed.
+The final notebook does not support a universal claim that state conditioning improves detection. It shows detector-specific trade-offs between alert burden and recorded-event coverage. Robust Mahalanobis with GMM_k5 offers a substantial alert reduction while matching global event coverage in this four-event sample; LOF under known-state conditioning retains four-event coverage while modestly reducing alert count. These are exploratory findings that require clean-run verification and should not be generalized beyond the dataset and evaluation protocol.

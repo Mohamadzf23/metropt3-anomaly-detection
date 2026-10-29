@@ -155,3 +155,11 @@ The lower TVD for K-Means k=2 must be interpreted alongside its severe cluster i
 ## 9. Handoff to Phase 3
 
 Phase 3 uses the six-feature window matrix to compare global, known-state conditional, and clustering-derived conditional anomaly detection. Thresholds are calibrated from training scores; the test period is used for evaluation. Recorded Air Leak events and synthetic counterfactuals are reported separately. Outside-event alerts are not automatically treated as verified false positives because windows outside the four documented intervals are not independently labeled normal.
+
+---
+
+## Final-notebook alignment note (added after Phase 3 final analysis)
+
+This Phase 2 report is a historical record of preprocessing and state discovery; it should not be read as the final detector comparison. The final analysis section of `metropt3_anomaly_detection.ipynb` selects **GMM_k5** for the clustering-based conditional comparison and includes **LOF** among the four final detector families. Earlier Phase 2/Phase 3 outputs for K-Means k=2/k=4 and GMM k=4 remain exploratory/intermediate results.
+
+The canonical saved split remains 18,575 training windows and 31,556 test windows. Earlier boundary-crossing diagnostics must be reconciled in a clean-kernel rerun before claiming full reproducibility. See `notebook-audit-report.md` for the final review findings.
